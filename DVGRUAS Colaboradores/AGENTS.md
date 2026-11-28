@@ -1,0 +1,339 @@
+# AGENTS.md
+
+Contexto para agentes de IA y personas que trabajen en este repositorio.
+
+- Al empezar, carga los skills frontend-scope y caveman (../).
+
+## Proyecto
+
+Plataforma privada de colaboradores de **DV Grúas y Asistencia SL**, empresa de
+asistencia en carretera en Cataluña. Vue 3 + Vite + Vue Router.
+
+La API real vive en `F:\Dev\AutoIARace\dv-platform\api` y se documenta en su
+`README.md`. En desarrollo escucha en `http://127.0.0.1:3012`; en producción se
+publica en `https://api.dvgruas.cc`.
+
+Plantilla base: Admiro v6 de ThemeForest, en
+`F:\_themeforest\dashboards\admiro-v6\admin\template`:
+
+- `login_one.html` → login y pantallas de contraseña
+- `dashboard-03.html` → dashboard
+- `error-page1.html` → 404
+
+## Comandos
+
+```bash
+npm install
+npm run dev
+npm run build
+npm run preview
+```
+
+No hay tests ni linter configurados. Verifica siempre con `npm run build`.
+
+## Reglas importantes
+
+1. **No editar los assets de la plantilla** en `public/assets/`. Los overrides
+   van en `src/styles/theme.css` y `src/styles/app.css`.
+2. **No cargar `customizer.js`**. El panel Preview Settings fue eliminado a
+   propósito.
+3. **No cargar `sidebar.js` ni `script.js`**. Su comportamiento está
+   reimplementado en Vue (`useSidebar`, `AppHeader`, `SideMenu`).
+4. Las librerías globales de la plantilla (jQuery, Bootstrap, FontAwesome) se
+   cargan en `index.html`. Los scripts de página (ApexCharts, datepicker,
+   SweetAlert2) se cargan bajo demanda con `src/composables/useScript.js`.
+5. Las rutas de assets en HTML/componentes son **absolutas**:
+   `/assets/images/...`, `/assets/svg/iconly-sprite.svg#...`.
+6. El `<head>` se gestiona con `AppHead.vue` + `src/composables/useHead.js`.
+   No añadas `<title>` o meta description fijos en las vistas.
+7. Los menús se editan en `src/config/menu.js` y `src/config/headerMenu.js`.
+   Los items con `access: '<opción>'` se filtran por
+   `user.permissions.menu_access`.
+8. La paleta DV vive en `src/config/theme.js` y `src/styles/theme.css`:
+   primario `#293D8F`, secundario `#182451`, acento `#ED8B31`.
+9. `AdmiroAdminConfig` lo leen los scripts de gráficos; se define en
+   `src/config/theme.js` antes de cargar los scripts del dashboard.
+10. La plataforma debe seguir bloqueada a robots: `public/robots.txt` y metas
+    `noindex` en `index.html` / `AppHead.vue`.
+11. Importa `RouterView` y `RouterLink` explícitamente desde `vue-router` en
+    cada componente que los use. Evita depender del tipado global de Volar en
+    un proyecto JavaScript y elimina falsos diagnósticos en VSCode.
+12. Todos los avisos y confirmaciones usan `src/composables/useSwal.js`
+    (SweetAlert2 de la plantilla). No uses `alert()`/`confirm()` del navegador.
+13. Las fechas de los workers se muestran con el datepicker de la plantilla en
+    formato `dd-mm-yyyy` (`src/composables/useDatepicker.js`). El locale español
+    se registra en tiempo de ejecución; no se toca `public/assets/`.
+
+## Estructura
+
+| Ruta                                  | Responsabilidad                            |
+| ------------------------------------- | ------------------------------------------ |
+| `src/layouts/AuthLayout.vue`          | login, contraseñas y 404                   |
+| `src/layouts/DashboardLayout.vue`     | shell del dashboard                        |
+| `src/components/head/AppHead.vue`     | head dinámico                              |
+| `src/components/auth/AuthShell.vue`   | estructura de las pantallas de auth        |
+| `src/components/layout/`              | header, footer, sidebar, loader, tap-top   |
+| `src/components/dashboard/`           | bloques del dashboard                      |
+| `src/components/workers/`             | cards, modal, formularios y logger         |
+| `src/components/servicios/`           | tabla, filtros, alta/edición y acciones    |
+| `src/components/ui/`                  | PageTitle, DatepickerInput, ModalShell...  |
+| `src/views/`                          | páginas                                    |
+| `src/config/`                         | app, menús, footer, tema, workers          |
+| `src/composables/`                    | head, scripts, gráficos, sidebar, swal...  |
+| `src/data/dashboard.mock.js`          | datos de ejemplo del dashboard             |
+| `src/stores/auth.js`                  | sesión real contra la API                  |
+| `src/stores/workers.js`               | ejecución, SSE/polling y logs de workers   |
+| `src/services/api.js`                 | cliente HTTP de dv-platform                |
+
+## API y entornos
+
+`src/services/api.js` decide la URL base:
+
+- `npm run dev` → `/api` (proxy de `vite.config.js` a `127.0.0.1:3012`).
+- `npm run build` → `https://api.dvgruas.cc/api`.
+
+`VITE_API_URL` sobrescribe ambas. El cliente envía `credentials: 'include'` y
+`Authorization: Bearer`; la cookie `dv_session` es la que usa el SSE.
+
+Endpoints usados:
+
+| Servicio | Endpoints |
+|---|---|
+| Auth | `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `POST /auth/solicitar-acceso`, `POST /auth/solicitar-recuperacion`, `GET /auth/validar-recuperacion`, `POST /auth/restablecer-password` |
+| Catálogos | `GET /catalogos/clientes`, `GET /catalogos/roles`, `GET /catalogos/estados`, `GET /catalogos/servicio-estados`, `GET /catalogos/resultados`, `GET /catalogos/def-admitidas`, `GET /catalogos/tipos-vehiculos`, `GET /catalogos/usuarios`, `GET /catalogos/geocoding` |
+| Servicios | `GET /servicios`, `POST /servicios`, `PATCH /servicios/:id`, `PATCH /servicios/:id/valor-servicio`, `PATCH /servicios/:id/coordinadores/:idCoordinador/estado`, `PATCH /servicios/:id/coordinadores/:idCoordinador/cantidad`, `GET /servicios/origen`, `POST /servicios/:id/aceptar`, `POST /servicios/:id/comentarios`, `POST /servicios/:id/validar-importes`, `POST /servicios/calcular-servicio`, `POST /servicios/tarificar-servicio`, `POST /servicios/tarificar-kms` |
+| Jobs | `POST /jobs`, `GET /jobs/:id`, `GET /jobs/:id/stream`, `POST /jobs/:id/cancelar` |
+
+## Autenticación
+
+Login real contra la tabla `usuarios`:
+
+- “Recordarme” guarda **solo el email** en `localStorage`
+  (`dv_remember_email`) y la sesión en `localStorage`; sin marcar, la sesión va
+  a `sessionStorage` (`dv_auth_session`). Nunca se guarda la contraseña.
+- `ensureSession()` valida el token con `GET /auth/me` antes de cada navegación
+  protegida. Un 401 limpia la sesión.
+- `hasMenuAccess(option)` lee `user.permissions.menu_access`; el sidebar y el
+  guard del router lo usan.
+- Rutas públicas: `/login`, `/recibir-password`, `/recuperar-password`,
+  `/reset-password` (el enlace del correo).
+- Rate limit del login y de las solicitudes: lo aplica la API (10/15 min en
+  login, 5/h en solicitudes). El frontend muestra el mensaje tal cual.
+- `POST /auth/solicitar-acceso` devuelve `yaTienePassword`. Si es `true`, la API
+  no regenera la contraseña y `/recibir-password` bloquea el botón y enlaza a
+  “He olvidado mi contraseña”.
+- `POST /auth/solicitar-recuperacion` devuelve `sinPassword`. Si es `true`, la
+  API no envía enlace y `/recuperar-password` bloquea el botón y enlaza a
+  “Recibir contraseña”.
+- Contraseña temporal: si `user.mustChangePassword` es `true`, el guard obliga a
+  `/cambiar-password`. La API solo permite `me`, `logout` y `cambiar-password`
+  con esa sesión (`403 CAMBIO_PASSWORD_REQUERIDO` en el resto).
+- `GET /auth/me` confirma `mustChangePassword: false` tras el cambio. La
+  contraseña temporal se guarda solo en memoria (`getPendingPassword`) para
+  precargar el campo actual; nunca en storage.
+
+## Workers
+
+- `src/config/workers.js` define los tres workers, sus filtros y el payload de
+  `POST /jobs`.
+- `/workers` pide `menu_access: 'workers'`.
+- Modal: `WorkerModal.vue` + un formulario por worker. El botón de ejecutar se
+  convierte en “Cancelar ejecución” mientras hay un job activo; cerrar el modal
+  pide confirmación y cancela.
+- Logs: `WorkerLogger.vue` recibe `GET /jobs/:id/stream` (SSE con cookie). Si el
+  SSE no entrega datos en 5 s, `src/stores/workers.js` cae a polling con Bearer.
+- Estados terminales: `completado`, `error`, `cancelado`. `conflicto` solo puede
+  aparecer en jobs antiguos: el backend actual rechaza el lanzamiento con
+  `409 LOCK_OCUPADO` antes de crear el job.
+- `POST /jobs` exige `menu_access` con `workers` (ADMIN entra siempre) y acepta
+  `cliente`, `es_coordinador`, `forzar` e `id_servicio`.
+- `POST /auth/solicitar-acceso` devuelve `yaTienePassword` y no regenera una
+  contraseña existente. `/recibir-password` muestra un aviso cuando llega `true`.
+
+## Servicios
+
+`/servicios` es la pantalla principal de operativa. Se entra con
+`menu_access` `services` o `coord_services`.
+
+- Listado: `GET /servicios` con paginación (`50/100/200`) y filtros por
+  expediente, id interno, matrícula, fechas, mes, usuario, estado y cliente.
+  Los filtros viven en un modal (`ServiciosFiltersModal.vue`) y el botón
+  **Filtros** muestra un punto rojo cuando hay alguno aplicado. La toolbar tiene
+  búsqueda rápida con debounce que envía `q` (OR de expediente y matrícula).
+- Vista: el select solo aparece con `ver_select_usuarios === true`; las opciones
+  dependen de `ver_servicios_todos_operarios` y
+  `ver_servicios_todos_coordinadores`. La vista de coordinadores envía
+  `vista=coordinadores`.
+- Columnas: Expediente, Cliente (`servicios.cliente`, con miniatura provisional
+  `/assets/images/user/user.png`), Matrícula, Usuario (`usuario_id`), Resultado,
+  Estado, Fecha, Cantidad (`servicios.cantidad`), Valor fijo, Kms / valor,
+  Importe (`valor_servicio_col`, oculto si
+  `user.options.ver_valor_servicio === false`), Tarifa y Detalles. Tarifa
+  muestra el código (`dnf`) y la descripción completa en el `title`. Los cruces
+  usan `resultados`, `servicio-estados` y `def-admitidas`.
+- Expediente y Cliente quedan fijas (`position: sticky`) al hacer scroll
+  horizontal.
+- **Vista por tarifa del usuario del servicio**: `config.servicios.vistas.tarifas`
+  compara la tarifa del propietario (`servicios.usuario_id` →
+  `usuarios.tarifa_us`; en copias, la del coordinador). `OcultasEnColumnas`
+  mantiene la cabecera y pinta `─` en la fila; `OcultasEnDetalles` mantiene el
+  label, pinta `─` y quita el icono de edición del campo oculto. Los nombres se
+  comparan normalizados (mayúsculas, sin tildes, `KMS / VALOR` = `KMS/VALOR`).
+  El `─` de tarifa manda sobre el `?` de importe sin validar.
+- **Revelar tarifas** (`config.servicios.vistas.revelarTarifas`): si el rol del
+  usuario autenticado está en `roles`, los campos de `enDetallesMostrar` se
+  muestran con su valor real aunque la tarifa del servicio los oculte. Solo
+  afecta al detalle; la tabla mantiene sus `─`.
+- El texto de cada fila se colorea con `servicio_estados.opciones.color`; si
+  falta el estado o el color, usa `var(--dv-primary)`.
+- Las filas con `otros_parametros.validacion` se pintan con
+  `var(--dv-validated-bg)` (`#e5fcf6`); la selección mantiene su color. El guiño
+  anima solo el `box-shadow`, por lo que al terminar vuelve al fondo que ya
+  tuviera la fila (validado, seleccionado o normal).
+- El select Cliente usa solo los nombres de `GET /catalogos/clientes`. La
+  respuesta se normaliza (array, `items` o `data`) y el formulario los pide por
+  su cuenta si aún no están cargados.
+- En el selector de usuarios, `Inactivo` y todo el texto de la fila usan
+  `config.inactiveUsers.color` (o `textColor`).
+- Detalles: `ServicioDetalleModal.vue` muestra identificación, cliente/usuario,
+  recogida/entrega, vehículo, importes, notas y `otros_parametros`.
+- Alta y edición: `ServicioFormModal.vue`; alta `POST /servicios`, edición
+  `PATCH /servicios/:id_servicio`. Solo con `crud_servicios`. Las fechas usan
+  `DateTimeInput.vue` (`datetime-local`, segundos exactos) y se envían como
+  `yyyy-mm-dd HH:ii:ss`. Las notas viajan en `otros_parametros`
+  (`notaPublica`, `observaciones`, `notaInterna`). Al editar, Expediente e
+  Id. interno quedan deshabilitados.
+- **Campos retirados del formulario**: Estado, Cantidad, Tarifa y Valor. En el
+  alta/duplicado salen de `config.servicios.nuevos` (`estadoDefecto`,
+  `cantidadDefecto`, `tarifaDNFDefecto`, `valorServicioDefecto`); editar no los
+  envía para conservar los valores actuales.
+- Al crear, se guarda `otros_parametros.usuario_creador` con
+  `{ id_usuario, nombre }` mediante un PATCH posterior al alta.
+- **Columnas nuevas**: Cantidad (`servicios.cantidad`), Valor fijo y Kms /
+  valor (importe de kms con los kms en una segunda línea) desde `valor_fijo` y
+  `otros_parametros.kms_operario_info`. Tabla ordenada por `id DESC`.
+- **Tooltips**: usuario, expediente y cliente se muestran truncados a 15
+  caracteres (12 + `...`) y completos al clic (`ClickTooltip.vue`).
+- **Validación de importes**: los roles de
+  `config.servicios.rolesNecesitanValidacionParaVerImporte` ven un `?` hasta
+  que exista `otros_parametros.validacion` (el backend guarda
+  `fecha_validacion` y `usuario_validador`; también se admite `validado: true`).
+  El botón **Validar importes** solo aparece si el rol del usuario está en
+  `config.servicios.importes.rolesPuedenValidarImportes` y el rol del propietario
+  del servicio (o de la copia de coordinador) está en
+  `config.servicios.importes.mostrarBotonSoloEnRoles`. Valida **solo la fila
+  visible**: el padre en la vista normal (`POST /servicios/:id/validar-importes`
+  con `es_coordinador: false`) o la copia en la vista de coordinadores
+  (`es_coordinador: true` + `id_coordinador`); no se propaga entre padre y
+  copias. En el detalle, un servicio validado muestra una franja verde superior
+  con icono de información y el texto **Importes del servicio confirmados**.
+- **Aceptar servicios** en toolbar: visible si el usuario tiene
+  `puede_aceptar_servicio` y al menos un servicio seleccionado es elegible
+  (estado aceptable y validación si aplica). Los servicios no elegibles se
+  omiten y se reportan tras el lote. Cada aceptación queda registrada en
+  `otros_parametros.aceptacion`.
+- **Detalle**: usuario ejecutor con nombre, edición de cantidad (padre o copia;
+  cada copia tiene su propia `servicios_coordinadores.cantidad`, editable solo
+  por ADMIN con `PATCH /servicios/:id/coordinadores/:idCoordinador/cantidad`),
+  sección **Importes Kilómetros** visible cuando existe
+  `otros_parametros.kms_operario_info` (kms por ruta, a descontar, operario,
+  valor, tarifa, valor por km y es km 0). El icono de edición de
+  `kms_calculado` usa `POST /servicios/tarificar-kms` cuando el rol del usuario
+  autenticado está en `tiposTarifaCambiarImporteKms`. **Valor del servicio (a
+  pagar)** es editable con `puede_cambiar_valor_servicio`: icono → modal
+  currency (€, >= 0, 2 decimales) → `PATCH /servicios/:id/valor-servicio`; en
+  copias se envía `es_coordinador` e `id_coordinador`. Botón **Validar importes**
+  según `importes.rolesPuedenValidarImportes` y
+  `importes.mostrarBotonSoloEnRoles`.
+- **Auto-tarificación** (`config.servicios.autoEjecutarTarificacion`): al
+  guardar un campo de `cambiosEn` (hoy `Cantidad`) y si la tarifa del propietario
+  está en `soloEnTarifas` (`FIJO`, `TOT`), se llama a
+  `POST /servicios/tarificar-servicio` con `forzar: true`; en copias,
+  `es_coordinador: true`. El modal se cierra al terminar y se avisa del
+  resultado. Las tarifas manuales (TOT) se reportan como no tarificadas.
+- **Copiar de origen** (solo alta): `ServicioOrigenModal.vue` consulta
+  `GET /servicios/origen` y rellena los campos permitidos; no toca usuario,
+  resultado, estado ni tarifa.
+- **Duplicar**: botón por fila; reutiliza el formulario en modo `duplicar`,
+  añade `-001` a expediente e id interno y hace `POST /servicios`.
+- **Coordinadores**: si el usuario propietario tiene
+  `usuarios.opciones.coordinadores`, aparece el checkbox y el payload incluye
+  `copiar_coordinadores`; el backend crea las copias que falten. En Editar, si
+  el servicio ya tiene copias, el usuario queda bloqueado y se muestra una
+  advertencia: para cambiarlo hay que anular o borrar manualmente la copia.
+- Los selects de Resultado y Estado aplican
+  `config.servicios.nuevos.excluirResultados` y `excluirEstados`; al editar se
+  conserva el valor actual aunque esté excluido.
+- Los duplicados (`EXPEDIENTE_DUPLICADO`, `SERVICIO_DUPLICADO`) y cualquier
+  error del formulario se muestran con SweetAlert; no hay franjas de alerta
+  dentro del modal.
+- Editar se hace con el botón de cada fila (columna Acciones), no desde la
+  toolbar. Solo aparece para estados de
+  `config.servicios.edicion.estadosEditanServicios`. Los estados de
+  `config.servicios.btnRecuperarServicios.soloEstadosServicio` reemplazan Editar
+  por **Recuperar**. La selección sigue siendo necesaria para Anular y Acciones.
+- Detalle: `ServicioDetalleModal.vue`. `Valor fijo` y `Valor kms` dependen de
+  `ver_valor_fijo` y `ver_valor_kms` del rol.
+- Aceptar servicio: requiere que el rol del usuario autenticado tenga
+  `puede_aceptar_servicio` y que el estado no sea ACEPT/ANUL/FACTU. Si
+  `btnAceptarServicioSoloVisible.importeServicioValidado` es true y el rol del
+  usuario autenticado está en `rolesNecesitanValidacionParaVerImporte`, el
+  servicio debe estar validado. Confirma con SweetAlert, pasa a `ACEPT` y
+  refresca la fila con el guiño. El backend añade
+  `otros_parametros.aceptacion = { fecha_aceptacion, usuario_aceptador }` al
+  padre o a la copia, conservando el resto de claves; también se aplica a la
+  aceptación masiva.
+- Comentarios internos: se guardan en `otros_parametros.comentarios` con
+  `autorId`; solo se muestran al autor y se excluyen del JSON de detalles.
+  El texto rechaza HTML/JavaScript y se limita a 2.000 caracteres.
+- **Guiño estándar**: tras crear, editar o aceptar, la fila se pinta en pastel
+  durante ~1,2 s (`is-flash`). Los cambios hechos dentro del detalle (cantidad,
+  kms y validar importes) acumulan el guiño y se lanzan al cerrar el modal.
+  Reutilizarlo en futuros cambios de registros.
+- Anular: baja lógica con `PATCH estado_servicio: 'ANUL'`. Nunca se borra una
+  fila de `servicios`. La selección se hace con el checkbox o con un clic en la
+  fila. Los estados de
+  `config.servicios.btnRecuperarServicios.soloEstadosServicio` muestran
+  **Recuperar**, que confirma y pasa el servicio a
+  `config.servicios.btnRecuperarServicios.regresarEstado`. En la vista normal se
+  actualiza el padre (`PATCH /servicios/:id`) y el backend propaga el estado a
+  sus copias; en la vista de coordinadores se actualiza solo la copia
+  seleccionada mediante `PATCH /servicios/:id/coordinadores/:idCoordinador/estado`.
+- Acciones: `calcular-servicio` y `tarificar-servicio` en bucle con
+  `forzar=true`; permisos `calcula_servicios` y `tarifica_servicios`
+  (ADMIN entra siempre). SweetAlert pide confirmación y el modal muestra
+  progreso, resultado por servicio y registros con `WorkerLogger`. Al cerrar,
+  refresca la tabla, conserva la selección y lanza el guiño en las filas
+  procesadas. En la vista de coordinadores solo se permite **tarificar** y
+  actúa sobre las copias de `servicios_coordinadores`.
+- Editar y anular están deshabilitados en la vista de coordinadores: la API
+  actual solo permite editar el servicio padre. Para copias se usan Acciones.
+- Los modales nuevos usan `ModalShell.vue` (blur de fondo, ESC, bloqueo de
+  scroll y fade de entrada/salida). `WorkerModal.vue` tiene el mismo fade. El
+  datepicker se monta en `<body>` y queda por encima del modal.
+- `SweetAlert2` se fuerza a `z-index: 1200` en `theme.css` para quedar por
+  encima de los modales.
+
+## Dashboard
+
+`dashboard-03.html` era un panel educativo. Los textos y datos están adaptados
+a servicios, clientes e importes de DV Grúas en
+`src/data/dashboard.mock.js`. Los gráficos usan ApexCharts + Morris y el
+calendario usa el datepicker de la plantilla, inicializados en
+`src/composables/useDashboardCharts.js`.
+
+Si se añade/elimina un gráfico, actualiza también `destroy()` para evitar
+instancias huérfanas al navegar.
+
+## Trampas conocidas
+
+- Los CSS de la plantilla son enormes y están fuera de capas; los overrides
+  deben cargarse después (main.js importa `theme.css` y `app.css`).
+- La fuente es **Nunito Sans** (Google Fonts) y se mantiene la de la plantilla.
+- El sprite de iconos solo funciona con ruta absoluta.
+- El datepicker se monta en `<body>` con `z-index` bajo; `theme.css` lo sube a
+  1080 para que se vea dentro de los modales.
+- SweetAlert2 del template expone `window.Sweetalert2` (no `Swal`).
+- `public/assets/` ocupa ~58 MB; se puede podar cuando estén todas las páginas,
+  pero revisa antes las referencias de CSS (`url(../images/...)`) y de los
+  componentes.

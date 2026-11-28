@@ -1,0 +1,469 @@
+/**
+ * Cliente HTTP de la API de dv-platform.
+ *
+ * Switch de entorno:
+ * - Desarrollo: `/api` (Vite lo proxya a http://127.0.0.1:3012).
+ * - Producción (build estático): https://api.dvgruas.cc/api
+ *
+ * `VITE_API_URL` permite sobrescribir la URL base (por ejemplo, para probar
+ * el subdominio desde desarrollo).
+ */
+const PROD_API_URL = 'https://api.dvgruas.cc/api';
+const DEV_API_URL = '/api';
+
+function normalizeBaseUrl(url) {
+  return String(url || '').replace(/\/+$/, '');
+}
+
+export const API_BASE_URL = normalizeBaseUrl(
+  import.meta.env.VITE_API_URL ||
+    (import.meta.env.PROD ? PROD_API_URL : DEV_API_URL),
+);
+
+/** Error de la API con status y código de negocio. */
+export class ApiError extends Error {
+  constructor(message, { status = 0, code = '', body = null } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.body = body;
+  }
+}
+
+let accessToken = null;
+let unauthorizedHandler = null;
+
+/** Guarda el token que se enviará en `Authorization: Bearer`. */
+export function setAccessToken(token) {
+  accessToken = token || null;
+}
+
+/**
+ * Registra el manejador que se ejecuta cuando una petición autenticada
+ * devuelve 401 (sesión caducada o revocada).
+ * @param {Function|null} handler
+ */
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
+async function parseResponseBody(response) {
+  const contentType = response.headers.get('content-type') || '';
+
+  if (contentType.includes('application/json')) {
+    try {
+      return await response.json();
+    } catch {
+      return null;
+    }
+  }
+
+  const text = await response.text();
+  return text || null;
+}
+
+/**
+ * Realiza una petición a la API.
+ *
+ * @param {string} path Ruta relativa a la base (ej. `/auth/login`).
+ * @param {{
+ *   method?: string,
+ *   body?: any,
+ *   headers?: Object,
+ *   signal?: AbortSignal,
+ *   auth?: boolean,
+ * }} [options]
+ * @returns {Promise<any>}
+ */
+export async function apiRequest(path, options = {}) {
+  const {
+    method = 'GET',
+    body,
+    headers = {},
+    signal,
+    auth = true,
+  } = options;
+
+  const finalHeaders = {
+    Accept: 'application/json',
+    ...headers,
+  };
+
+  if (body !== undefined) {
+    finalHeaders['Content-Type'] = 'application/json';
+  }
+
+  if (auth && accessToken) {
+    finalHeaders.Authorization = `Bearer ${accessToken}`;
+  }
+
+  let response;
+
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      credentials: 'include',
+      headers: finalHeaders,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+
+    throw new ApiError(
+      'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
+      { code: 'NETWORK_ERROR' },
+    );
+  }
+
+  const payload = await parseResponseBody(response);
+
+  if (!response.ok) {
+    if (response.status === 401 && auth && accessToken) {
+      unauthorizedHandler?.();
+    }
+
+    const message =
+      (payload && typeof payload === 'object' && (payload.message || payload.error)) ||
+      `Error ${response.status}`;
+
+    throw new ApiError(message, {
+      status: response.status,
+      code:
+        (payload && typeof payload === 'object' && payload.code) ||
+        `HTTP_${response.status}`,
+      body: payload,
+    });
+  }
+
+  return payload;
+}
+
+const postPublic = (path, body) =>
+  apiRequest(path, { method: 'POST', body, auth: false });
+
+export const authService = {
+  /**
+   * POST /auth/login
+   * @returns {Promise<{ token: string, user: Object }>}
+   */
+  login({ email, password, remember = false }) {
+    return postPublic('/auth/login', {
+      email,
+      password,
+      remember: Boolean(remember),
+    });
+  },
+
+  /** GET /auth/me → `{ user }` */
+  me() {
+    return apiRequest('/auth/me');
+  },
+
+  /** POST /auth/logout */
+  logout() {
+    return apiRequest('/auth/logout', { method: 'POST' });
+  },
+
+  /**
+   * POST /auth/cambiar-password
+   * Cambia la contraseña temporal por una definitiva.
+   */
+  changePassword({ actual, nueva }) {
+    return apiRequest('/auth/cambiar-password', {
+      method: 'POST',
+      body: { actual, nueva },
+    });
+  },
+
+  /**
+   * POST /auth/solicitar-acceso
+   * Envía una contraseña temporal a un colaborador ya registrado.
+   */
+  requestAccess(email) {
+    return postPublic('/auth/solicitar-acceso', { email });
+  },
+
+  /**
+   * POST /auth/solicitar-recuperacion
+   * Envía un enlace de recuperación (no revela si el email existe).
+   */
+  requestRecovery(email) {
+    return postPublic('/auth/solicitar-recuperacion', { email });
+  },
+
+  /** GET /auth/validar-recuperacion → `{ valido }` */
+  validateRecovery({ email, token }) {
+    const query = new URLSearchParams({ email, token }).toString();
+    return apiRequest(`/auth/validar-recuperacion?${query}`, { auth: false });
+  },
+
+  /** POST /auth/restablecer-password */
+  resetPassword({ email, token, password }) {
+    return postPublic('/auth/restablecer-password', {
+      email,
+      token,
+      password,
+    });
+  },
+};
+
+/**
+ * Añade a `URLSearchParams` solo los valores informados.
+ * @param {URLSearchParams} params
+ * @param {Object} valores
+ */
+function appendQuery(params, valores = {}) {
+  Object.entries(valores).forEach(([clave, valor]) => {
+    if (valor === undefined || valor === null || valor === '') return;
+    params.set(clave, String(valor));
+  });
+}
+
+export const catalogosService = {
+  /** GET /catalogos/clientes */
+  clientes() {
+    return apiRequest('/catalogos/clientes');
+  },
+
+  /** GET /catalogos/roles */
+  roles() {
+    return apiRequest('/catalogos/roles');
+  },
+
+  /** GET /catalogos/estados */
+  estados() {
+    return apiRequest('/catalogos/estados');
+  },
+
+  /** GET /catalogos/servicio-estados (alias de estados) */
+  servicioEstados() {
+    return apiRequest('/catalogos/servicio-estados');
+  },
+
+  /** GET /catalogos/resultados */
+  resultados() {
+    return apiRequest('/catalogos/resultados');
+  },
+
+  /** GET /catalogos/def-admitidas (tarifas, vehículos y referencias) */
+  defAdmitidas() {
+    return apiRequest('/catalogos/def-admitidas');
+  },
+
+  /** GET /catalogos/tipos-vehiculos */
+  tiposVehiculos() {
+    return apiRequest('/catalogos/tipos-vehiculos');
+  },
+
+  /**
+   * GET /catalogos/usuarios
+   * Selector de usuarios disponible para cualquier sesión autenticada.
+   */
+  usuarios(query = '') {
+    const params = new URLSearchParams();
+    appendQuery(params, { q: query });
+    const suffix = params.toString() ? `?${params}` : '';
+    return apiRequest(`/catalogos/usuarios${suffix}`);
+  },
+
+  /**
+   * GET /catalogos/geocoding
+   * Autocompletado de localidades (`tipo=L`) o provincias (`tipo=P`).
+   */
+  geocoding(query, tipo = 'L') {
+    const params = new URLSearchParams();
+    appendQuery(params, { q: query, tipo });
+    return apiRequest(`/catalogos/geocoding?${params}`);
+  },
+};
+
+export const serviciosService = {
+  /**
+   * GET /servicios
+   * @param {{
+   *   pagina?: number,
+   *   limite?: number,
+   *   vista?: 'operarios'|'coordinadores',
+   *   cliente?: string,
+   *   plataforma?: string,
+   *   expediente?: string,
+   *   id_interno?: string,
+   *   matricula?: string,
+   *   usuario?: string,
+   *   tipo?: string,
+   *   estado?: string,
+   *   mes?: string,
+   *   desde?: string,
+   *   hasta?: string,
+   * }} filtros
+   * @param {AbortSignal} [signal]
+   */
+  listar(filtros = {}, signal) {
+    const params = new URLSearchParams();
+    appendQuery(params, filtros);
+    return apiRequest(`/servicios?${params}`, { signal });
+  },
+
+  /** POST /servicios (alta completa) */
+  crear(payload) {
+    return apiRequest('/servicios', { method: 'POST', body: payload });
+  },
+
+  /** PATCH /servicios/:id (id numérico o id_servicio) */
+  actualizar(id, cambios) {
+    return apiRequest(`/servicios/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: cambios,
+    });
+  },
+
+  /** PATCH /servicios/:id/valor-servicio */
+  cambiarValorServicio(
+    id,
+    { valorServicio, esCoordinador = false, idCoordinador = '' } = {},
+  ) {
+    const body = {
+      valor_servicio: valorServicio,
+      es_coordinador: Boolean(esCoordinador),
+    };
+
+    if (idCoordinador) body.id_coordinador = idCoordinador;
+
+    return apiRequest(
+      `/servicios/${encodeURIComponent(id)}/valor-servicio`,
+      { method: 'PATCH', body },
+    );
+  },
+
+  /** PATCH /servicios/:id/coordinadores/:idCoordinador/estado */
+  cambiarEstadoCoordinador(id, idCoordinador, estadoServicio) {
+    return apiRequest(
+      `/servicios/${encodeURIComponent(id)}/coordinadores/${encodeURIComponent(
+        idCoordinador,
+      )}/estado`,
+      {
+        method: 'PATCH',
+        body: { estado_servicio: estadoServicio },
+      },
+    );
+  },
+
+  /** PATCH /servicios/:id/coordinadores/:idCoordinador/cantidad */
+  cambiarCantidadCoordinador(id, idCoordinador, cantidad) {
+    return apiRequest(
+      `/servicios/${encodeURIComponent(id)}/coordinadores/${encodeURIComponent(
+        idCoordinador,
+      )}/cantidad`,
+      {
+        method: 'PATCH',
+        body: { cantidad },
+      },
+    );
+  },
+
+  /** GET /servicios/:id (id numérico o id_servicio) */
+  obtener(id) {
+    return apiRequest(`/servicios/${encodeURIComponent(id)}`);
+  },
+
+  /** POST /servicios/calcular-servicio */
+  calcular(idServicio, forzar = true) {
+    return apiRequest('/servicios/calcular-servicio', {
+      method: 'POST',
+      body: { id_servicio: idServicio, forzar },
+    });
+  },
+
+  /** POST /servicios/tarificar-servicio */
+  tarificar(idServicio, { esCoordinador = false, forzar = true } = {}) {
+    return apiRequest('/servicios/tarificar-servicio', {
+      method: 'POST',
+      body: {
+        id_servicio: idServicio,
+        es_coordinador: Boolean(esCoordinador),
+        forzar,
+      },
+    });
+  },
+
+  /** POST /servicios/:id/aceptar */
+  aceptar(id) {
+    return apiRequest(
+      `/servicios/${encodeURIComponent(id)}/aceptar`,
+      { method: 'POST', body: {} },
+    );
+  },
+
+  /** POST /servicios/:id/comentarios */
+  agregarComentario(id, texto) {
+    return apiRequest(
+      `/servicios/${encodeURIComponent(id)}/comentarios`,
+      { method: 'POST', body: { texto } },
+    );
+  },
+
+  /** POST /servicios/:id/validar-importes */
+  validarImportes(
+    id,
+    { esCoordinador = false, idCoordinador = '' } = {},
+  ) {
+    const body = { es_coordinador: Boolean(esCoordinador) };
+
+    if (idCoordinador) body.id_coordinador = idCoordinador;
+
+    return apiRequest(
+      `/servicios/${encodeURIComponent(id)}/validar-importes`,
+      { method: 'POST', body },
+    );
+  },
+
+  /** POST /servicios/tarificar-kms */
+  tarificarKms(id, kmsTarifa, kmsManual, esCoordinador = false) {
+    return apiRequest('/servicios/tarificar-kms', {
+      method: 'POST',
+      body: {
+        id: Number(id),
+        kmsTarifa,
+        kmsManual: Number(kmsManual),
+        es_coordinador: Boolean(esCoordinador),
+      },
+    });
+  },
+
+  /** GET /servicios/origen?expediente=...&plataforma=... */
+  origen(expediente, plataforma) {
+    const params = new URLSearchParams();
+    appendQuery(params, { expediente, plataforma });
+    return apiRequest(`/servicios/origen?${params}`);
+  },
+};
+
+export const jobsService = {
+  /**
+   * POST /jobs
+   * @param {{ tipo: string, fini?: string, ffin?: string }} payload
+   */
+  create(payload) {
+    return apiRequest('/jobs', { method: 'POST', body: payload });
+  },
+
+  /** GET /jobs/:id */
+  get(id) {
+    return apiRequest(`/jobs/${id}`);
+  },
+
+  /** POST /jobs/:id/cancelar */
+  cancel(id) {
+    return apiRequest(`/jobs/${id}/cancelar`, { method: 'POST' });
+  },
+
+  /**
+   * URL del SSE de logs. Requiere cookie de sesión: el usuario la recibe al
+   * hacer login y se envía con `withCredentials`.
+   */
+  streamUrl(id) {
+    return `${API_BASE_URL}/jobs/${id}/stream`;
+  },
+};

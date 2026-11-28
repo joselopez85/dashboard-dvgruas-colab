@@ -1,0 +1,4 @@
+# Plataforma privada de colaboradores de DV Grúas y Asistencia SL.
+# No debe ser rastreada por buscadores ni bots.
+User-agent: *
+Disallow: /

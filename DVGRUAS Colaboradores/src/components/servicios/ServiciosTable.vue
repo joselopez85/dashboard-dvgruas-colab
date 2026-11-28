@@ -1,0 +1,513 @@
+<script setup>
+import { computed } from "vue";
+import ClickTooltip from "@/components/ui/ClickTooltip.vue";
+import { config } from "../../../config";
+import {
+  AVATAR_CLIENTE,
+  TAMANOS_PAGINA,
+  claveServicio,
+  colorEstado,
+  formatoImporte,
+  formatearFechaApi,
+  importeValidado,
+  kmsOperarioInfo,
+  nombreUsuario,
+  ocultaColumnaTarifa,
+  reglasVistaTarifa,
+  truncarTexto,
+} from "@/config/servicios";
+
+const props = defineProps({
+  filas: { type: Array, default: () => [] },
+  loading: { type: Boolean, default: false },
+  pagina: { type: Number, default: 1 },
+  limite: { type: Number, default: 50 },
+  total: { type: Number, default: 0 },
+  seleccion: { type: Array, default: () => [] },
+  permisos: { type: Object, required: true },
+  etiquetas: { type: Object, required: true },
+  puedeEditar: { type: Boolean, default: false },
+  puedeDuplicar: { type: Boolean, default: false },
+  puedeRecuperar: { type: Boolean, default: false },
+  requiereValidacionImporte: { type: Boolean, default: false },
+  destacados: { type: Array, default: () => [] },
+  tarifasUsuarios: { type: Object, default: () => ({}) },
+});
+
+const emit = defineEmits([
+  "update:seleccion",
+  "update:pagina",
+  "update:limite",
+  "editar",
+  "duplicar",
+  "recuperar",
+  "detalle",
+]);
+
+const totalColumnas = computed(
+  () => 13 + (props.permisos.verImporte ? 1 : 0),
+);
+
+const estadoRegreso = computed(
+  () => config.servicios?.btnRecuperarServicios?.regresarEstado ?? "CONFR",
+);
+
+const paginas = computed(() =>
+  Math.max(1, Math.ceil(props.total / Math.max(props.limite, 1))),
+);
+
+const ventanaPaginas = computed(() => {
+  const total = paginas.value;
+  const actual = props.pagina;
+  const inicio = Math.max(1, Math.min(actual - 2, total - 4));
+  const fin = Math.min(total, inicio + 4);
+  const lista = [];
+
+  for (let numero = inicio; numero <= fin; numero += 1) {
+    lista.push(numero);
+  }
+
+  return lista;
+});
+
+const rangoTexto = computed(() => {
+  if (props.total === 0) return "Sin resultados";
+
+  const desde = (props.pagina - 1) * props.limite + 1;
+  const hasta = Math.min(props.pagina * props.limite, props.total);
+  return `${desde}–${hasta} de ${props.total}`;
+});
+
+const todosSeleccionados = computed(
+  () =>
+    props.filas.length > 0 &&
+    props.filas.every((fila) => props.seleccion.includes(idDe(fila))),
+);
+
+const seleccionParcial = computed(
+  () =>
+    !todosSeleccionados.value &&
+    props.filas.some((fila) => props.seleccion.includes(idDe(fila))),
+);
+
+function idDe(fila) {
+  return claveServicio(fila);
+}
+
+function toggleTodos(event) {
+  const idsPagina = props.filas.map(idDe);
+
+  if (event.target.checked) {
+    emit("update:seleccion", [...new Set([...props.seleccion, ...idsPagina])]);
+    return;
+  }
+
+  emit(
+    "update:seleccion",
+    props.seleccion.filter((id) => !idsPagina.includes(id)),
+  );
+}
+
+function toggleFila(fila) {
+  const id = idDe(fila);
+
+  if (props.seleccion.includes(id)) {
+    emit(
+      "update:seleccion",
+      props.seleccion.filter((actual) => actual !== id),
+    );
+    return;
+  }
+
+  emit("update:seleccion", [...props.seleccion, id]);
+}
+
+/** Clic en la fila: no debe dispararse desde checkbox, enlaces o botones. */
+function alClicarFila(event, fila) {
+  if (event.target.closest("input, button, a, select, textarea, label")) return;
+  toggleFila(fila);
+}
+
+/** `true` si la fila debe mostrar el guiño de modificación. */
+function esDestacada(fila) {
+  if (!props.destacados.length) return false;
+
+  const clave = idDe(fila);
+  const idBase = String(fila?.id_servicio ?? fila?.id ?? "");
+
+  return props.destacados.some(
+    (destacado) => String(destacado) === clave || String(destacado) === idBase,
+  );
+}
+
+/** `true` si el estado está en la lista indicada. */
+function estadoEnLista(fila, lista = []) {
+  const actual = String(fila?.estado_servicio ?? "").toUpperCase();
+  return (
+    Boolean(actual) &&
+    lista.map((estado) => String(estado).toUpperCase()).includes(actual)
+  );
+}
+
+function estadoPermiteEditar(fila) {
+  return estadoEnLista(
+    fila,
+    config.servicios?.edicion?.estadosEditanServicios ?? [],
+  );
+}
+
+function estadoPermiteRecuperar(fila) {
+  return estadoEnLista(
+    fila,
+    config.servicios?.btnRecuperarServicios?.soloEstadosServicio ?? [],
+  );
+}
+
+function irAPagina(numero) {
+  if (numero < 1 || numero > paginas.value || numero === props.pagina) return;
+  emit("update:pagina", numero);
+}
+
+function cambiarLimite(event) {
+  emit("update:limite", Number(event.target.value));
+}
+
+function etiqueta(mapa, codigo, fallback) {
+  if (!codigo) return fallback;
+  return mapa?.[codigo] || fallback;
+}
+
+/** Color del texto de toda la fila según el estado del servicio. */
+function colorFila(fila) {
+  return colorEstado(props.etiquetas.coloresEstados, fila.estado_servicio);
+}
+
+function usuarioNombre(fila) {
+  return nombreUsuario(fila?.usuario_id, props.etiquetas.usuarios);
+}
+
+function kmsDe(fila) {
+  return kmsOperarioInfo(fila)?.kms_operario ?? 0;
+}
+
+function valorKmsDe(fila) {
+  return kmsOperarioInfo(fila)?.valor_kms_operario ?? 0;
+}
+
+/** `true` si la tarifa del usuario del servicio oculta esa columna. */
+function columnaOculta(fila, columna) {
+  return ocultaColumnaTarifa(
+    reglasVistaTarifa(fila?.usuario_id, props.tarifasUsuarios),
+    columna,
+  );
+}
+
+function importePendiente(fila) {
+  return props.requiereValidacionImporte && !importeValidado(fila);
+}
+
+function fechaCorta(valor) {
+  return formatearFechaApi(valor).split(" ")[0];
+}
+
+function importeColumna(fila) {
+  const columna = props.permisos.valorCol || "valor_servicio";
+  const valor = fila?.[columna];
+
+  if (valor === undefined || valor === null || valor === "") return "—";
+  return formatoImporte(valor);
+}
+</script>
+
+<template>
+  <div class="dv-servicios-table-wrapper">
+    <div
+      v-if="loading"
+      class="dv-servicios-loading"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="spinner-border text-primary" aria-hidden="true"></span>
+      <span class="visually-hidden">Cargando servicios</span>
+    </div>
+
+    <div class="table-responsive theme-scrollbar">
+      <table class="table table-hover align-middle dv-servicios-table">
+        <thead>
+          <tr>
+            <th class="dv-servicios-check">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                :checked="todosSeleccionados"
+                :indeterminate="seleccionParcial"
+                :disabled="filas.length === 0 || loading"
+                aria-label="Seleccionar todos los servicios de la página"
+                @change="toggleTodos"
+              />
+            </th>
+            <th>Expediente</th>
+            <th>Cliente</th>
+            <th>Matrícula</th>
+            <th>Usuario</th>
+            <th>Resultado</th>
+            <th>Estado</th>
+            <th>Fecha</th>
+            <th class="text-end">Cantidad</th>
+            <th class="text-end">Valor fijo</th>
+            <th class="text-end">Kms / valor</th>
+            <th v-if="permisos.verImporte" class="text-end">Importe</th>
+            <th>Tarifa</th>
+            <th class="text-center">Opciones</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr
+            v-for="fila in filas"
+            :key="idDe(fila)"
+            :class="{
+              'is-selected': seleccion.includes(idDe(fila)),
+              'is-validated': importeValidado(fila),
+              'is-flash': esDestacada(fila),
+            }"
+            :style="{ color: colorFila(fila) }"
+            tabindex="0"
+            @click="alClicarFila($event, fila)"
+            @keydown.enter.self.prevent="toggleFila(fila)"
+            @keydown.space.self.prevent="toggleFila(fila)"
+          >
+            <td class="dv-servicios-check">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                :checked="seleccion.includes(idDe(fila))"
+                :aria-label="`Seleccionar ${fila.expediente}`"
+                @click.stop
+                @change="toggleFila(fila)"
+              />
+            </td>
+
+            <td>
+              <ClickTooltip :content="fila.expediente || ''">
+                <span class="f-w-600 dv-cell-truncate">
+                  {{ truncarTexto(fila.expediente || "—", 15) }}
+                </span>
+              </ClickTooltip>
+            </td>
+
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <img
+                  class="dv-servicios-avatar"
+                  :src="AVATAR_CLIENTE"
+                  alt=""
+                  width="32"
+                  height="32"
+                  loading="lazy"
+                />
+                <ClickTooltip :content="fila.cliente || ''">
+                  <span class="f-w-600 dv-cell-truncate">
+                    {{ truncarTexto(fila.cliente || "—", 15) }}
+                  </span>
+                </ClickTooltip>
+              </div>
+            </td>
+
+            <td>{{ fila.matricula || "—" }}</td>
+
+            <td>
+              <ClickTooltip :content="usuarioNombre(fila)">
+                <span class="f-w-600">{{ fila.usuario_id || "—" }}</span>
+              </ClickTooltip>
+            </td>
+
+            <td>
+              {{ etiqueta(etiquetas.resultados, fila.tipo_servicio, "-UND-") }}
+            </td>
+
+            <td>
+              {{
+                etiqueta(
+                  etiquetas.estados,
+                  fila.estado_servicio,
+                  "-Sin estado-",
+                )
+              }}
+            </td>
+
+            <td :title="formatearFechaApi(fila.fecha_expediente)">
+              {{ fechaCorta(fila.fecha_expediente) }}
+            </td>
+
+            <td class="text-end">
+              {{ columnaOculta(fila, "CANTIDAD") ? "─" : (fila.cantidad ?? "—") }}
+            </td>
+
+            <td class="text-end">
+              <span v-if="columnaOculta(fila, 'VALOR FIJO')">─</span>
+              <ClickTooltip
+                v-else-if="importePendiente(fila)"
+                content="Importe sin validar"
+              >
+                <i class="fa-solid fa-circle-question dv-importe-pendiente"></i>
+              </ClickTooltip>
+              <span v-else>{{ formatoImporte(fila.valor_fijo ?? 0) }}</span>
+            </td>
+
+            <td class="text-end">
+              <div v-if="columnaOculta(fila, 'KMS/VALOR')" class="f-w-600">
+                ─
+              </div>
+              <template v-else>
+                <div class="f-w-600">
+                  <ClickTooltip
+                    v-if="importePendiente(fila)"
+                    content="Importe sin validar"
+                  >
+                    <i
+                      class="fa-solid fa-circle-question dv-importe-pendiente"
+                    ></i>
+                  </ClickTooltip>
+                  <span v-else>{{ formatoImporte(valorKmsDe(fila)) }}</span>
+                </div>
+                <small class="text-muted">{{ kmsDe(fila) }} kms</small>
+              </template>
+            </td>
+
+            <td v-if="permisos.verImporte" class="text-end f-w-600">
+              <ClickTooltip
+                v-if="importePendiente(fila)"
+                content="Importe sin validar"
+              >
+                <i class="fa-solid fa-circle-question dv-importe-pendiente"></i>
+              </ClickTooltip>
+              <span v-else>{{ importeColumna(fila) }}</span>
+            </td>
+
+            <td :title="etiqueta(etiquetas.tarifas, fila.dnf, '')">
+              {{ fila.dnf || "—" }}
+            </td>
+
+            <td class="text-center text-nowrap">
+              <button
+                v-if="puedeRecuperar && estadoPermiteRecuperar(fila)"
+                class="btn btn-sm btn-outline-warning me-2"
+                type="button"
+                :title="`Volver el servicio a ${estadoRegreso}`"
+                :aria-label="`Recuperar ${fila.expediente || 'servicio'}`"
+                @click.stop="emit('recuperar', fila)"
+              >
+                <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+              </button>
+
+              <button
+                v-else-if="puedeEditar && estadoPermiteEditar(fila)"
+                class="btn btn-sm btn-outline-primary me-2"
+                type="button"
+                title="Editar servicio"
+                :aria-label="`Editar ${fila.expediente || 'servicio'}`"
+                @click.stop="emit('editar', fila)"
+              >
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+              </button>
+
+              <button
+                v-if="puedeDuplicar"
+                class="btn btn-sm btn-outline-primary me-2"
+                type="button"
+                title="Duplicar servicio"
+                :aria-label="`Duplicar ${fila.expediente || 'servicio'}`"
+                @click.stop="emit('duplicar', fila)"
+              >
+                <i class="fa-solid fa-copy" aria-hidden="true"></i>
+              </button>
+
+              <button
+                class="btn btn-sm btn-outline-primary"
+                type="button"
+                title="Ver detalles del servicio"
+                :aria-label="`Ver detalles de ${fila.expediente || 'servicio'}`"
+                @click.stop="emit('detalle', fila)"
+              >
+                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+              </button>
+            </td>
+          </tr>
+
+          <tr v-if="!loading && filas.length === 0">
+            <td :colspan="totalColumnas" class="text-center py-5">
+              <p class="mb-1 f-w-600">No hay servicios con estos filtros.</p>
+              <p class="mb-0 text-muted">
+                Prueba a limpiar los filtros o cambia la vista.
+              </p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="dv-servicios-pagination">
+      <span class="text-muted">{{ rangoTexto }}</span>
+
+      <nav aria-label="Paginación de servicios">
+        <ul class="pagination pagination-primary mb-0">
+          <li class="page-item" :class="{ disabled: pagina <= 1 }">
+            <button
+              class="page-link"
+              type="button"
+              :disabled="pagina <= 1"
+              aria-label="Página anterior"
+              @click="irAPagina(pagina - 1)"
+            >
+              ‹
+            </button>
+          </li>
+
+          <li
+            v-for="numero in ventanaPaginas"
+            :key="numero"
+            class="page-item"
+            :class="{ active: numero === pagina }"
+          >
+            <button class="page-link" type="button" @click="irAPagina(numero)">
+              {{ numero }}
+            </button>
+          </li>
+
+          <li class="page-item" :class="{ disabled: pagina >= paginas }">
+            <button
+              class="page-link"
+              type="button"
+              :disabled="pagina >= paginas"
+              aria-label="Página siguiente"
+              @click="irAPagina(pagina + 1)"
+            >
+              ›
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="d-flex align-items-center gap-2">
+        <label class="text-muted mb-0" for="dv-servicios-limite"
+          >Por página</label
+        >
+        <select
+          id="dv-servicios-limite"
+          class="form-select form-select-sm dv-servicios-limite"
+          :value="limite"
+          @change="cambiarLimite"
+        >
+          <option
+            v-for="tamano in TAMANOS_PAGINA"
+            :key="tamano"
+            :value="tamano"
+          >
+            {{ tamano }}
+          </option>
+        </select>
+      </div>
+    </div>
+  </div>
+</template>

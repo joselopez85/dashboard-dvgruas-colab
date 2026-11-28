@@ -1,0 +1,125 @@
+/* ==========================================================================
+   Ajustes propios de la aplicación (no del tema).
+   Usa este archivo para retoques de layout que no encajen en theme.css.
+   ========================================================================== */
+
+#app {
+  min-height: 100vh;
+}
+
+/* El layout de autenticación ocupa toda la pantalla. */
+.dv-auth-wrapper {
+  min-height: 100vh;
+  background-color: var(--body-color, #f6f7fb);
+}
+
+/* La página 404 de la plantilla trae su propio wrapper; evitamos que el
+   contenido se pegue al borde superior. */
+.dv-error-page .error-wrapper {
+  padding-top: 24px;
+}
+
+/* Los enlaces de menú deben heredar el color del template, no el azul por
+   defecto del navegador. */
+.sidebar-link,
+.custom-menu a,
+.footer a {
+  text-decoration: none;
+}
+
+/* La plantilla define .sidebar-menu como flex sin dirección; en su demo el
+   contenido se apila porque SimpleBar envuelve la lista. Al usar Vue sin
+   SimpleBar hay que fijar la dirección en columna. */
+.page-sidebar .sidebar-menu {
+  flex-direction: column;
+}
+
+/* Estados activos con la paleta DV (el CSS original usa el verde de Admiro). */
+.sidebar-menu .sidebar-list.active .sidebar-link,
+.sidebar-menu .sidebar-list .sidebar-link.active {
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+}
+
+.sidebar-menu .sidebar-list.active .sidebar-link .stroke-icon,
+.sidebar-menu .sidebar-list .sidebar-link.active .stroke-icon {
+  color: var(--dv-primary);
+}
+
+/* Transición suave al mostrar/ocultar submenús del sidebar. */
+.sidebar-submenu {
+  overflow: hidden;
+}
+
+/* La plantilla oculta la 3.ª y 4.ª métrica de las tarjetas KPI en algunos
+   anchos. Para esta plataforma interesan las cuatro, así que las mostramos
+   en escritorio. */
+@media (min-width: 1200px) {
+  .dashboard-3 .graphic-design ul li:nth-child(3),
+  .dashboard-3 .graphic-design ul li:nth-child(4) {
+    display: flex !important;
+  }
+
+  .dashboard-3 .graphic-design ul li + li {
+    padding-left: 10px;
+  }
+
+  .dashboard-3 .graphic-design ul li i {
+    font-size: 16px;
+  }
+
+  .dashboard-3 .graphic-design ul li h5 {
+    font-size: 13px;
+  }
+}
+
+/* La plantilla oculta la columna de importe de "Servicios asignados" por
+   debajo de 1690 px. En DV Grúas el importe es clave, así que se mantiene. */
+@media (min-width: 1200px) {
+  .dashboard-3 .assignment-table table thead tr th:last-child,
+  .dashboard-3 .assignment-table table tbody tr td:last-child {
+    display: table-cell !important;
+  }
+}
+
+/* La leyenda del donut oculta elementos por media query en la plantilla.
+   Aquí mostramos todas las categorías, con salto de línea si hace falta. */
+.dashboard-3 .pie-card .revenue-category .donut-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.dashboard-3 .pie-card .revenue-category .donut-legend > span {
+  display: inline-block !important;
+  margin: 0;
+}
+
+/* Evita que el logo del header se comprima al reducir el ancho. */
+.page-header .logo-wrapper img {
+  flex-shrink: 0;
+}
+
+/* En móvil, el header de la plantilla necesita un poco de aire extra. */
+@media (max-width: 575.98px) {
+  .page-header .logo-wrapper {
+    padding-right: 8px;
+  }
+}
+
+/* La plantilla oculta el logo por debajo de 420 px. Mantenemos una versión
+   reducida para que la cabecera siga identificando la plataforma. */
+@media (max-width: 420px) {
+  .page-header .logo-wrapper img {
+    display: block !important;
+    width: 74px;
+  }
+}
+
+/* Fondo para el menú lateral abierto en móvil. */
+.dv-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  background-color: rgba(24, 36, 81, 0.38);
+}

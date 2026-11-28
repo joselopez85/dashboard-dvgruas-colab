@@ -1,0 +1,1130 @@
+/* ==========================================================================
+   Tema DV Grúas
+   Este archivo se carga después de /assets/css/style.css, así que sus
+   variables y reglas tienen prioridad. No edites los CSS de la plantilla.
+   ========================================================================== */
+
+:root {
+  /* Paleta de marca */
+  --dv-primary: #293d8f;
+  --dv-secondary: #182451;
+  --dv-accent: #ed8b31;
+  --dv-primary-light: #eef1fb;
+  --dv-primary-soft: #dfe4f6;
+  /* Fondo de filas con importes validados */
+  --dv-validated-bg: #e5fcf6;
+
+  /* Variables que consume la plantilla Admiro */
+  --theme-default: var(--dv-primary);
+  --theme-secondary: var(--dv-secondary);
+  --primary-color: var(--dv-primary);
+  --secondary-color: var(--dv-secondary);
+  --dropdown-toggle: var(--dv-primary);
+  --active-bg-color: var(--dv-primary-light);
+  --light-border: #e2e6f3;
+  --body-color: #f6f7fb;
+}
+
+/* En modo oscuro aclaramos los colores de marca para que mantengan contraste. */
+body.dark-only,
+.dark-sidebar .logo-wrapper,
+.dark-sidebar .page-sidebar {
+  --theme-default: #7d92e8;
+  --theme-secondary: #aab6ea;
+  --primary-color: #7d92e8;
+  --secondary-color: #aab6ea;
+  --dropdown-toggle: #7d92e8;
+  --active-bg-color: #29304d;
+}
+
+/* --------------------------------------------------------------------------
+   Utilidades propias
+   -------------------------------------------------------------------------- */
+
+.dv-accent-text {
+  color: var(--dv-accent) !important;
+}
+
+.dv-accent-bg {
+  background-color: var(--dv-accent) !important;
+}
+
+.dv-primary-soft-bg {
+  background-color: var(--dv-primary-light) !important;
+}
+
+.dv-cursor-pointer {
+  cursor: pointer;
+}
+
+.dv-login-panel {
+  position: relative;
+  align-items: center;
+  min-height: 100vh;
+  padding: 64px;
+  overflow: hidden;
+  color: #ffffff;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(237, 139, 49, 0.35), transparent 28%),
+    radial-gradient(circle at 85% 75%, rgba(255, 255, 255, 0.12), transparent 35%),
+    linear-gradient(135deg, #182451 0%, #293d8f 62%, #3a51ae 100%);
+}
+
+.dv-login-panel::before,
+.dv-login-panel::after {
+  position: absolute;
+  content: '';
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.dv-login-panel::before {
+  top: -140px;
+  right: -100px;
+  width: 420px;
+  height: 420px;
+}
+
+.dv-login-panel::after {
+  bottom: -180px;
+  left: -120px;
+  width: 480px;
+  height: 480px;
+}
+
+.dv-login-panel-content {
+  position: relative;
+  z-index: 1;
+  max-width: 620px;
+  padding: 64px;
+}
+
+.dv-login-panel-logo {
+  max-height: 52px;
+  width: auto;
+  margin-bottom: 40px;
+}
+
+.dv-login-panel-content h1 {
+  margin-bottom: 20px;
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: #ffffff;
+}
+
+.dv-login-panel-content p {
+  margin-bottom: 0;
+  font-size: 18px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+@media (max-width: 1399.98px) {
+  .dv-login-panel {
+    padding: 0;
+  }
+
+  .dv-login-panel-content {
+    padding: 48px;
+  }
+
+  .dv-login-panel-content h1 {
+    font-size: 36px;
+  }
+}
+
+/* Textos en español del botón mostrar/ocultar contraseña. */
+.show-hide span.show::before {
+  content: 'Ver';
+}
+
+.show-hide span::before {
+  content: 'Ocultar';
+}
+
+.dv-login-logo {
+  max-height: 46px;
+  width: auto;
+}
+
+.dv-auth-logo {
+  max-height: 52px;
+  width: auto;
+}
+
+.dv-header-logo {
+  max-height: 38px;
+  width: auto;
+}
+
+.dv-user-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.dv-round-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+  font-size: 18px;
+}
+
+.dv-round-icon--accent {
+  background-color: #fdf0e2;
+  color: var(--dv-accent);
+}
+
+/* Las tarjetas KPI del dashboard usan las clases "graphic-design" del
+   template. Estos ajustes solo rematan el aspecto. */
+.graphic-design .icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: var(--dv-primary-light);
+}
+
+.graphic-design .icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dv-kpi-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--light-gray-color);
+}
+
+.dv-kpi-value {
+  margin-bottom: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--dv-secondary);
+}
+
+body.dark-only .dv-kpi-value {
+  color: #e7eaf6;
+}
+
+.dv-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dv-status--success {
+  background-color: #e8f7ee;
+  color: #2f9e5a;
+}
+
+.dv-status--warning {
+  background-color: #fdf3e2;
+  color: #b87412;
+}
+
+.dv-status--danger {
+  background-color: #fdeae6;
+  color: #c7452c;
+}
+
+.dv-status--info {
+  background-color: #e8f1fd;
+  color: #2d6cb5;
+}
+
+/* Las tablas del dashboard deben caber en su tarjeta a 1440 px. En pantallas
+   más pequeñas, el wrapper .table-responsive mantiene el scroll horizontal. */
+.details-table .table,
+.assignment-table .table,
+.course-table .table {
+  min-width: 0;
+}
+
+/* Los estados no deben partirse en dos líneas dentro de la tabla. */
+.details-table .dv-status,
+.assignment-table .dv-status {
+  white-space: nowrap;
+}
+
+/* La cabecera de la plantilla queda fija; aseguramos que el avatar del menú
+   de usuario no se deforme. */
+.profile-nav .user-img img {
+  width: 38px;
+  height: 38px;
+  object-fit: cover;
+}
+
+/* --------------------------------------------------------------------------
+   Autenticación: enlaces de ayuda y pantallas sencillas
+   -------------------------------------------------------------------------- */
+
+.dv-auth-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--light-gray-color, #6c757d);
+}
+
+.dv-auth-links .link {
+  color: var(--dv-primary);
+  font-weight: 700;
+}
+
+.dv-auth-links .link:hover {
+  text-decoration: underline;
+}
+
+/* --------------------------------------------------------------------------
+   Workers
+   -------------------------------------------------------------------------- */
+
+.dv-worker-card {
+  border: 1px solid var(--light-border);
+  border-radius: 16px;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.dv-worker-card:hover {
+  box-shadow: 0 14px 30px rgba(24, 36, 81, 0.09);
+  transform: translateY(-2px);
+}
+
+.dv-worker-card__icon {
+  flex: 0 0 auto;
+}
+
+.dv-worker-card__icon--primary {
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+}
+
+.dv-worker-card__icon--accent {
+  background-color: #fdf0e2;
+  color: var(--dv-accent);
+}
+
+.dv-worker-card__icon--secondary {
+  background-color: #e9ecf6;
+  color: var(--dv-secondary);
+}
+
+.dv-worker-card__details li {
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--light-gray-color, #6c757d);
+}
+
+.dv-worker-card__details li + li {
+  margin-top: 6px;
+}
+
+.dv-worker-card__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background-color: var(--dv-accent);
+}
+
+.dv-worker-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: var(--dv-primary-light);
+}
+
+.dv-worker-params li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--dv-secondary);
+}
+
+.dv-worker-params code {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: var(--dv-primary);
+}
+
+.dv-status--muted {
+  background-color: #eef0f4;
+  color: #6a7284;
+}
+
+/* Consola de logs del worker */
+.dv-worker-logger__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dv-worker-logger__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--light-gray-color, #6c757d);
+}
+
+.dv-worker-logger__frame {
+  position: relative;
+}
+
+.dv-worker-logger__output {
+  min-height: 150px;
+  max-height: 320px;
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  border-radius: 12px;
+  background-color: #0f1730;
+  color: #dbe3ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dv-worker-logger__jump {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+.dv-worker-modal .modal-content {
+  border-radius: 16px;
+}
+
+.dv-worker-modal .modal-header {
+  align-items: flex-start;
+}
+
+/* El datepicker se monta en <body> y debe quedar por encima del modal. */
+.datepickers-container {
+  z-index: 1080 !important;
+}
+
+.dv-datepicker-input {
+  padding-right: 38px;
+}
+
+.dv-datepicker-icon {
+  position: absolute;
+  top: 50%;
+  right: 13px;
+  display: inline-flex;
+  color: var(--dv-primary);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+/* SweetAlert2 usa la misma tipografía que la plataforma. */
+.dv-swal-toast,
+.swal2-popup {
+  font-family: 'Nunito Sans', sans-serif;
+}
+
+/* Los iconos del sprite no traen tamaño propio fuera del sidebar. */
+.dv-worker-card__icon .stroke-icon,
+.dv-worker-modal .dv-round-icon .stroke-icon,
+.dv-datepicker-icon .stroke-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+}
+
+.dv-worker-note {
+  padding: 12px 16px;
+  border: 1px solid var(--light-border);
+  border-radius: 12px;
+  background-color: #ffffff;
+  color: var(--dv-secondary);
+  font-size: 14px;
+}
+
+.dv-worker-note .icli {
+  color: var(--dv-accent);
+}
+
+/* ==========================================================================
+   Servicios
+   ========================================================================== */
+
+.dv-btn-accent {
+  background-color: var(--dv-accent);
+  border-color: var(--dv-accent);
+  color: #ffffff;
+}
+
+.dv-btn-accent:hover,
+.dv-btn-accent:focus,
+.dv-btn-accent:active {
+  background-color: #d97a22;
+  border-color: #d97a22;
+  color: #ffffff;
+}
+
+.dv-servicios-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--light-border);
+}
+
+.dv-servicios-toolbar__left,
+.dv-servicios-toolbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dv-servicios-toolbar__vista .form-select {
+  min-width: 230px;
+}
+
+.dv-servicios-toolbar__count {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dv-servicios-table-wrapper {
+  position: relative;
+  min-height: 180px;
+}
+
+.dv-servicios-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.7);
+}
+
+body.dark-only .dv-servicios-loading {
+  background-color: rgba(15, 23, 48, 0.65);
+}
+
+.dv-servicios-table {
+  min-width: 940px;
+  margin-bottom: 0;
+}
+
+.dv-servicios-table thead th {
+  border-bottom: 1px solid var(--light-border);
+  color: var(--light-gray-color, #6c757d);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dv-servicios-table td {
+  vertical-align: middle;
+}
+
+.dv-servicios-table tbody tr {
+  cursor: pointer;
+}
+
+/* Filas de servicios con importes validados (padre o copia). */
+.dv-servicios-table tbody tr.is-validated > td {
+  background-color: var(--dv-validated-bg);
+}
+
+/* La selección manda sobre el fondo de validado. */
+.dv-servicios-table tbody tr.is-selected > td {
+  background-color: rgba(41, 61, 143, 0.08);
+}
+
+.dv-servicios-check {
+  width: 38px;
+}
+
+/* Al hacer scroll horizontal, Expediente y Cliente quedan fijas. */
+.dv-servicios-table th:nth-child(2),
+.dv-servicios-table td:nth-child(2) {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 150px;
+  min-width: 150px;
+  max-width: 150px;
+  background-color: var(--white, #ffffff);
+}
+
+.dv-servicios-table th:nth-child(3),
+.dv-servicios-table td:nth-child(3) {
+  position: sticky;
+  left: 150px;
+  z-index: 1;
+  width: 180px;
+  min-width: 180px;
+  max-width: 180px;
+  overflow: hidden;
+  background-color: var(--white, #ffffff);
+}
+
+.dv-servicios-table thead th:nth-child(2),
+.dv-servicios-table thead th:nth-child(3) {
+  z-index: 3;
+}
+
+/* La selección y el hover no deben dejar ver el contenido desplazado. */
+.dv-servicios-table tbody tr.is-selected > td:nth-child(2),
+.dv-servicios-table tbody tr.is-selected > td:nth-child(3) {
+  background-color: var(--white, #ffffff);
+  box-shadow: inset 0 0 0 9999px rgba(41, 61, 143, 0.08);
+}
+
+.dv-servicios-avatar {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: #eef0f4;
+  object-fit: cover;
+}
+
+.dv-servicios-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--light-border);
+}
+
+.dv-servicios-pagination .pagination {
+  flex-wrap: wrap;
+}
+
+.dv-servicios-limite {
+  width: auto;
+  min-width: 78px;
+}
+
+.dv-servicios-progress {
+  height: 10px;
+  border-radius: 999px;
+}
+
+/* Autocompletado */
+.dv-autocomplete__list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 240px;
+  margin-top: 4px;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--light-border);
+  border-radius: 10px;
+  background-color: #ffffff;
+  box-shadow: 0 14px 30px rgba(24, 36, 81, 0.14);
+}
+
+body.dark-only .dv-autocomplete__list {
+  background-color: #1d2947;
+  border-color: #35415f;
+}
+
+.dv-autocomplete__item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background-color: transparent;
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+
+.dv-autocomplete__item:hover,
+.dv-autocomplete__item.is-active {
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+}
+
+.dv-autocomplete__item small {
+  color: var(--light-gray-color, #6c757d);
+}
+
+.dv-autocomplete__empty {
+  padding: 10px;
+  color: var(--light-gray-color, #6c757d);
+  font-size: 13px;
+}
+
+.dv-autocomplete__spinner {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+}
+
+/* Todos los modales: fondo desenfocado (efecto cristal) */
+.modal-backdrop.show {
+  background-color: rgba(24, 36, 81, 0.35);
+  opacity: 1;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.dv-modal-shell .modal-content {
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(24, 36, 81, 0.28);
+}
+
+.dv-modal-shell .modal-header {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--light-border);
+}
+
+@media (max-width: 575.98px) {
+  .dv-servicios-toolbar__left,
+  .dv-servicios-toolbar__actions,
+  .dv-servicios-toolbar__vista,
+  .dv-servicios-toolbar__vista .form-select {
+    width: 100%;
+  }
+
+  .dv-servicios-toolbar__actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .dv-servicios-pagination {
+    align-items: flex-start;
+  }
+}
+
+/* SweetAlert2 debe quedar por encima de los modales (base 1075 y 1095). */
+.swal2-container {
+  z-index: 1200 !important;
+}
+
+/* Búsqueda rápida y detalle de servicio */
+.dv-servicios-search {
+  position: relative;
+  flex: 1 1 240px;
+  max-width: 320px;
+}
+
+.dv-servicios-search > .fa-magnifying-glass {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  z-index: 2;
+  color: var(--light-gray-color, #6c757d);
+  font-size: 13px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.dv-servicios-search .form-control {
+  padding-left: 36px;
+  padding-right: 34px;
+}
+
+.dv-servicios-search__clear {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background-color: transparent;
+  color: var(--light-gray-color, #6c757d);
+  transform: translateY(-50%);
+}
+
+.dv-servicios-search__clear:hover {
+  background-color: #eef0f4;
+  color: var(--dv-secondary);
+}
+
+/* Franja superior del detalle para servicios validados */
+.dv-detalle__validado {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: 1px solid #b7ebd8;
+  border-radius: 8px;
+  background-color: var(--dv-validated-bg);
+  color: #0b4f3a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dv-detalle__validado i {
+  flex: 0 0 auto;
+  font-size: 15px;
+}
+
+.dv-detalle__section + .dv-detalle__section {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--light-border);
+}
+
+.dv-detalle__title {
+  margin-bottom: 10px;
+  color: var(--dv-secondary);
+  font-weight: 800;
+}
+
+.dv-detalle__grid {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) 1fr;
+  gap: 6px 18px;
+  margin-bottom: 0;
+}
+
+.dv-detalle__grid dt {
+  color: var(--light-gray-color, #6c757d);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.dv-detalle__grid dd {
+  margin-bottom: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dv-detalle__notas,
+.dv-detalle__bloque {
+  display: grid;
+  gap: 12px;
+}
+
+.dv-detalle__nota-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--light-gray-color, #6c757d);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.dv-detalle__notas p {
+  margin-bottom: 0;
+  white-space: pre-wrap;
+}
+
+.dv-detalle__json {
+  max-height: 220px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: 10px;
+  background-color: #f6f7fb;
+  color: var(--dv-secondary);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+body.dark-only .dv-detalle__json {
+  background-color: #1d2947;
+  color: #dbe3ff;
+}
+
+.dv-detalle__section:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 575.98px) {
+  .dv-servicios-search {
+    max-width: none;
+  }
+
+  .dv-detalle__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dv-detalle__grid dt {
+    margin-top: 6px;
+  }
+}
+
+/* Animación de entrada y salida de los modales */
+.dv-modal-fade-enter-active,
+.dv-modal-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.dv-modal-fade-enter-from,
+.dv-modal-fade-leave-to {
+  opacity: 0;
+}
+
+.dv-modal-fade-enter-active .modal-content,
+.dv-modal-fade-leave-active .modal-content {
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.dv-modal-fade-enter-from .modal-content,
+.dv-modal-fade-leave-to .modal-content {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-modal-fade-enter-active,
+  .dv-modal-fade-leave-active,
+  .dv-modal-fade-enter-active .modal-content,
+  .dv-modal-fade-leave-active .modal-content {
+    transition: none;
+  }
+}
+
+/* El backdrop tiene `opacity: 1` propio: la clase de salida debe ganarle. */
+.modal-backdrop.show.dv-modal-fade-enter-from,
+.modal-backdrop.show.dv-modal-fade-leave-to {
+  opacity: 0;
+}
+
+/* El color del estado se aplica a toda la fila, incluidos textos secundarios. */
+.dv-servicios-table tbody tr .text-muted {
+  color: inherit !important;
+  opacity: 0.75;
+}
+
+/* Indicador de usuario inactivo: hereda el color de la fila. */
+.dv-usuario-inactivo {
+  margin-left: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* La plantilla fija `.table td { color: var(--dark) }`: heredar el color de fila. */
+.dv-servicios-table tbody td {
+  color: inherit;
+}
+
+/* La fila de usuario inactivo colorea también el texto de las celdas. */
+.dv-usuarios-table tbody td {
+  color: inherit;
+}
+
+.dv-usuarios-table tbody tr .text-muted {
+  color: inherit !important;
+}
+
+/* Indicador de filtros aplicados en el botón Filtros */
+.dv-servicios-filter-btn {
+  position: relative;
+}
+
+.dv-servicios-filter-dot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background-color: #dc3545;
+  box-shadow: 0 0 0 2px rgba(220, 53, 69, 0.18);
+}
+
+/* Guiño estándar tras modificar una fila (~1,2 s). */
+.dv-servicios-table tbody tr.is-flash > td {
+  animation: dv-row-flash 1.2s ease-out;
+}
+
+@keyframes dv-row-flash {
+  0% {
+    box-shadow: inset 0 0 0 9999px #fff3cd;
+  }
+  100% {
+    box-shadow: inset 0 0 0 9999px transparent;
+  }
+}
+
+/* Comentarios internos del detalle */
+.dv-detalle__comentarios {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dv-detalle__comentarios li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--light-border);
+}
+
+.dv-detalle__comentarios li:last-child {
+  border-bottom: 0;
+}
+
+.dv-detalle__comentarios p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Resumen de Copiar de origen */
+.dv-origen__resumen {
+  margin-top: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--light-border);
+  border-radius: 12px;
+  background-color: var(--dv-primary-light);
+}
+
+.dv-origen__title {
+  margin-bottom: 10px;
+  color: var(--dv-primary);
+  font-weight: 800;
+}
+
+.dv-origen__grid {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) 1fr;
+  gap: 6px 16px;
+  margin-bottom: 0;
+}
+
+.dv-origen__grid dt {
+  color: var(--light-gray-color, #6c757d);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.dv-origen__grid dd {
+  margin-bottom: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dv-modal-shell .modal-header .btn-sm {
+  white-space: nowrap;
+}
+
+@media (max-width: 575.98px) {
+  .dv-origen__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dv-origen__grid dt {
+    margin-top: 4px;
+  }
+}
+
+/* Separación del botón Copiar de origen respecto a la X del modal. */
+.dv-origen-header-btn {
+  margin-right: 80px;
+}
+
+@media (max-width: 767.98px) {
+  .dv-origen-header-btn {
+    margin-right: 20px;
+  }
+
+  .dv-modal-shell .modal-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}
+
+/* Tooltip flotante por clic en tablas y detalle */
+.dv-click-tooltip-trigger {
+  display: inline-block;
+  cursor: pointer;
+  outline-offset: 2px;
+}
+
+.dv-click-tooltip {
+  position: fixed;
+  z-index: 1400;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: #182451;
+  color: #ffffff;
+  box-shadow: 0 8px 22px rgba(24, 36, 81, 0.28);
+  font-size: 12.5px;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* El texto se recorta en JS (15/10 caracteres con puntos suspensivos); el CSS
+   solo evita que se parta en varias líneas. */
+.dv-cell-truncate {
+  display: inline-block;
+  vertical-align: top;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.dv-importe-pendiente {
+  color: #b87412;
+  cursor: pointer;
+}
