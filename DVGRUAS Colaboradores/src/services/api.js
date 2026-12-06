@@ -252,6 +252,15 @@ export const catalogosService = {
     return apiRequest('/catalogos/def-admitidas');
   },
 
+  /**
+   * GET /catalogos/tarifas-dv
+   * Tarifas por usuario y resultado. Solo ADMIN (`crud_tarifas`): el selector
+   * del modal PLUS las cruza con el usuario y el resultado elegidos.
+   */
+  tarifasDv() {
+    return apiRequest('/catalogos/tarifas-dv');
+  },
+
   /** GET /catalogos/tipos-vehiculos */
   tiposVehiculos() {
     return apiRequest('/catalogos/tipos-vehiculos');
@@ -285,7 +294,6 @@ export const serviciosService = {
    * @param {{
    *   pagina?: number,
    *   limite?: number,
-   *   vista?: 'operarios'|'coordinadores',
    *   cliente?: string,
    *   plataforma?: string,
    *   expediente?: string,
@@ -311,6 +319,15 @@ export const serviciosService = {
     return apiRequest('/servicios', { method: 'POST', body: payload });
   },
 
+  /**
+   * POST /servicios/plus
+   * Alta de un servicio PLUS (no se calcula ni se tarifica). El backend
+   * devuelve `{ servicio }` con la fila creada.
+   */
+  crearPlus(payload) {
+    return apiRequest('/servicios/plus', { method: 'POST', body: payload });
+  },
+
   /** PATCH /servicios/:id (id numérico o id_servicio) */
   actualizar(id, cambios) {
     return apiRequest(`/servicios/${encodeURIComponent(id)}`, {
@@ -320,45 +337,12 @@ export const serviciosService = {
   },
 
   /** PATCH /servicios/:id/valor-servicio */
-  cambiarValorServicio(
-    id,
-    { valorServicio, esCoordinador = false, idCoordinador = '' } = {},
-  ) {
-    const body = {
-      valor_servicio: valorServicio,
-      es_coordinador: Boolean(esCoordinador),
-    };
-
-    if (idCoordinador) body.id_coordinador = idCoordinador;
-
+  cambiarValorServicio(id, valorServicio) {
     return apiRequest(
       `/servicios/${encodeURIComponent(id)}/valor-servicio`,
-      { method: 'PATCH', body },
-    );
-  },
-
-  /** PATCH /servicios/:id/coordinadores/:idCoordinador/estado */
-  cambiarEstadoCoordinador(id, idCoordinador, estadoServicio) {
-    return apiRequest(
-      `/servicios/${encodeURIComponent(id)}/coordinadores/${encodeURIComponent(
-        idCoordinador,
-      )}/estado`,
       {
         method: 'PATCH',
-        body: { estado_servicio: estadoServicio },
-      },
-    );
-  },
-
-  /** PATCH /servicios/:id/coordinadores/:idCoordinador/cantidad */
-  cambiarCantidadCoordinador(id, idCoordinador, cantidad) {
-    return apiRequest(
-      `/servicios/${encodeURIComponent(id)}/coordinadores/${encodeURIComponent(
-        idCoordinador,
-      )}/cantidad`,
-      {
-        method: 'PATCH',
-        body: { cantidad },
+        body: { valor_servicio: valorServicio },
       },
     );
   },
@@ -377,12 +361,11 @@ export const serviciosService = {
   },
 
   /** POST /servicios/tarificar-servicio */
-  tarificar(idServicio, { esCoordinador = false, forzar = true } = {}) {
+  tarificar(idServicio, { forzar = true } = {}) {
     return apiRequest('/servicios/tarificar-servicio', {
       method: 'POST',
       body: {
         id_servicio: idServicio,
-        es_coordinador: Boolean(esCoordinador),
         forzar,
       },
     });
@@ -405,29 +388,21 @@ export const serviciosService = {
   },
 
   /** POST /servicios/:id/validar-importes */
-  validarImportes(
-    id,
-    { esCoordinador = false, idCoordinador = '' } = {},
-  ) {
-    const body = { es_coordinador: Boolean(esCoordinador) };
-
-    if (idCoordinador) body.id_coordinador = idCoordinador;
-
+  validarImportes(id) {
     return apiRequest(
       `/servicios/${encodeURIComponent(id)}/validar-importes`,
-      { method: 'POST', body },
+      { method: 'POST', body: {} },
     );
   },
 
   /** POST /servicios/tarificar-kms */
-  tarificarKms(id, kmsTarifa, kmsManual, esCoordinador = false) {
+  tarificarKms(id, kmsTarifa, kmsManual) {
     return apiRequest('/servicios/tarificar-kms', {
       method: 'POST',
       body: {
         id: Number(id),
         kmsTarifa,
         kmsManual: Number(kmsManual),
-        es_coordinador: Boolean(esCoordinador),
       },
     });
   },

@@ -2,41 +2,38 @@
 import { computed } from 'vue';
 
 const props = defineProps({
-  vista: { type: String, default: 'operarios' },
-  modos: { type: Array, default: () => [] },
   seleccionados: { type: Number, default: 0 },
   permisos: { type: Object, required: true },
   loading: { type: Boolean, default: false },
   busqueda: { type: String, default: '' },
   filtrosAplicados: { type: Boolean, default: false },
   puedeAceptarServicios: { type: Boolean, default: false },
+  mostrarCopias: { type: Boolean, default: true },
+  puedeCrearPlus: { type: Boolean, default: false },
+  bloquearAcciones: { type: Boolean, default: false },
 });
 
 const emit = defineEmits([
-  'update:vista',
   'update:busqueda',
+  'update:mostrarCopias',
   'nuevo',
+  'nuevo-plus',
   'aceptar',
   'anular',
   'acciones',
   'filtros',
   'refresh',
+  'exportar',
 ]);
 
-const puedeAcciones = computed(() =>
-  props.vista === 'coordinadores'
-    ? props.permisos.tarifica
-    : props.permisos.calcula || props.permisos.tarifica,
+const puedeAcciones = computed(
+  () =>
+    (props.permisos.calcula || props.permisos.tarifica) &&
+    !props.bloquearAcciones,
 );
 const sinSeleccion = computed(
   () => props.loading || props.seleccionados === 0,
 );
-const sinSeleccionAnular = computed(
-  () => sinSeleccion.value || props.vista === 'coordinadores',
-);
-const avisoCoordinadores =
-  'La API todavía no permite editar ni anular copias de coordinador. Usa Acciones para tarificar.';
-
 </script>
 
 <template>
@@ -65,21 +62,18 @@ const avisoCoordinadores =
         </button>
       </div>
 
-      <div v-if="modos.length" class="dv-servicios-toolbar__vista">
-        <label class="visually-hidden" for="dv-servicios-vista">
-          Tipo de servicios
-        </label>
-        <select
-          id="dv-servicios-vista"
-          class="form-select"
-          :value="vista"
+      <div class="form-check form-switch dv-servicios-toolbar__copias">
+        <input
+          id="dv-servicios-copias"
+          class="form-check-input"
+          type="checkbox"
+          :checked="mostrarCopias"
           :disabled="loading"
-          @change="emit('update:vista', $event.target.value)"
-        >
-          <option v-for="modo in modos" :key="modo.value" :value="modo.value">
-            {{ modo.label }}
-          </option>
-        </select>
+          @change="emit('update:mostrarCopias', $event.target.checked)"
+        />
+        <label class="form-check-label" for="dv-servicios-copias">
+          Mostrar copias
+        </label>
       </div>
 
       <span v-if="seleccionados" class="dv-servicios-toolbar__count">
@@ -88,6 +82,17 @@ const avisoCoordinadores =
     </div>
 
     <div class="dv-servicios-toolbar__actions">
+      <button
+        class="btn dv-btn-export"
+        type="button"
+        title="Exportar el listado filtrado"
+        :disabled="loading"
+        @click="emit('exportar')"
+      >
+        <i class="fa-solid fa-file-export me-2" aria-hidden="true"></i>
+        Exportar
+      </button>
+
       <button
         class="btn btn-outline-primary dv-servicios-filter-btn"
         type="button"
@@ -130,10 +135,21 @@ const avisoCoordinadores =
         </button>
 
         <button
+          v-if="puedeCrearPlus"
+          class="btn dv-btn-plus"
+          type="button"
+          title="Nuevo servicio PLUS (importe manual)"
+          :disabled="loading"
+          @click="emit('nuevo-plus')"
+        >
+          <i class="fa-solid fa-circle-plus me-2" aria-hidden="true"></i>
+          Nuevo Plus
+        </button>
+
+        <button
           class="btn btn-outline-danger"
           type="button"
-          :disabled="sinSeleccionAnular"
-          :title="vista === 'coordinadores' ? avisoCoordinadores : ''"
+          :disabled="sinSeleccion"
           @click="emit('anular')"
         >
           <i class="fa-solid fa-ban me-2" aria-hidden="true"></i>

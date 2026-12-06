@@ -9,8 +9,6 @@ import { serviciosService } from '@/services/api';
 const props = defineProps({
   filas: { type: Array, default: () => [] },
   permisos: { type: Object, required: true },
-  esCoordinador: { type: Boolean, default: false },
-  soloTarificar: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['close', 'done']);
@@ -29,9 +27,7 @@ const shell = ref(null);
 const cerrarModal = useModalClose(shell, emit);
 
 const total = computed(() => props.filas.length);
-const puedeCalcular = computed(
-  () => !props.soloTarificar && props.permisos.calcula === true,
-);
+const puedeCalcular = computed(() => props.permisos.calcula === true);
 const puedeTarificar = computed(() => props.permisos.tarifica === true);
 const porcentaje = computed(() =>
   total.value === 0 ? 0 : Math.round((actual.value / total.value) * 100),
@@ -66,16 +62,25 @@ function detalleResultado(tipo, respuesta) {
   if (tipo === 'calcular') {
     const totalResultado = resumen.total ?? '—';
     const actualizados = resumen.actualizados ?? '—';
-    const incidencias = resumen.incidencias
-      ? `, ${resumen.incidencias} incidencias`
-      : '';
-    return `${actualizados}/${totalResultado} actualizados${incidencias}`;
+    const partes = [`${actualizados}/${totalResultado} actualizados`];
+
+    if (resumen.incidencias) partes.push(`${resumen.incidencias} incidencias`);
+    if (resumen.con_error) partes.push(`${resumen.con_error} con error`);
+    if (resumen.pendientes_tipo_vhc) {
+      partes.push(`${resumen.pendientes_tipo_vhc} pendientes de tipo VHC`);
+    }
+
+    return partes.join(', ');
   }
 
   const totalResultado = resumen.total ?? '—';
   const tarificados = resumen.tarificados ?? '—';
-  const omitidos = resumen.omitidos ? `, ${resumen.omitidos} omitidos` : '';
-  return `${tarificados}/${totalResultado} tarificados${omitidos}`;
+  const partes = [`${tarificados}/${totalResultado} tarificados`];
+
+  if (resumen.omitidos) partes.push(`${resumen.omitidos} omitidos`);
+  if (resumen.con_error) partes.push(`${resumen.con_error} con error`);
+
+  return partes.join(', ');
 }
 
 async function ejecutar(tipo) {
@@ -129,21 +134,20 @@ async function ejecutar(tipo) {
       if (tipo === 'calcular') {
         respuesta = await serviciosService.calcular(id, true);
       } else {
-        respuesta = await serviciosService.tarificar(id, {
-          esCoordinador: props.esCoordinador,
-          forzar: true,
-        });
+        respuesta = await serviciosService.tarificar(id, { forzar: true });
       }
 
       const detalle = detalleResultado(tipo, respuesta);
+      const conError = Number(respuesta?.resultado?.con_error ?? 0);
+      const ok = conError === 0;
 
       resultados.value.push({
         expediente: nombre,
-        ok: true,
+        ok,
         mensaje: detalle,
       });
-      idsCorrectos.push(idDe(fila));
-      registrar(`OK ${nombre} — ${detalle}.`);
+      if (ok) idsCorrectos.push(idDe(fila));
+      registrar(`${ok ? 'OK' : 'ERROR'} ${nombre} — ${detalle}.`);
     } catch (fallo) {
       const mensaje = fallo?.message || 'No se pudo procesar el servicio.';
 

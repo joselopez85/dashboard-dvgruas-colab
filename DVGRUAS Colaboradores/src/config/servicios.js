@@ -354,14 +354,40 @@ export function esClienteRacc(nombreCliente) {
 }
 
 /**
- * Clave de fila de la tabla. En la vista de coordinadores un mismo servicio
- * padre aparece una vez por copia, así que se añade el usuario del coordinador.
+ * Clave de fila de la tabla: el `id_servicio` (o el `id` numérico) es único,
+ * también para las copias de coordinador.
  * @param {Object} fila
  */
 export function claveServicio(fila) {
-  const id = String(fila?.id_servicio ?? fila?.id ?? '');
-  const usuario = fila?.usuario_id ? String(fila.usuario_id) : '';
-  return usuario ? `${id}::${usuario}` : id;
+  return String(fila?.id_servicio ?? fila?.id ?? '');
+}
+
+/** `true` si el servicio es una copia creada para un coordinador. */
+export function esCopiaCoordinador(servicio) {
+  return servicio?.notas_servicio?.servicioDuplicado === true;
+}
+
+/**
+ * `true` si el servicio es un PLUS (importe manual).
+ * Se marca desde el backend en `notas_servicio.es_plus` y lo excluye del
+ * cálculo y de la tarificación.
+ */
+export function esServicioPlus(servicio) {
+  return servicio?.notas_servicio?.es_plus === true;
+}
+
+/**
+ * `true` si el usuario autenticado puede crear/editar servicios PLUS.
+ * Se exige `crud_servicios` y un rol de `config.servicios.plus.rolesPuedenCrear`.
+ */
+export function puedeCrearServicioPlus(rolUsuario, permisos = {}) {
+  if (permisos.crud !== true) return false;
+
+  const roles = (appConfig.servicios?.plus?.rolesPuedenCrear ?? []).map(
+    (rol) => String(rol).toUpperCase().trim(),
+  );
+
+  return roles.includes(String(rolUsuario ?? '').toUpperCase().trim());
 }
 
 /** Extrae la OT válida del expediente (`OT` + 7 u 8 dígitos). */
@@ -389,6 +415,31 @@ export function ahoraDatetimeApi() {
       fecha.getMinutes(),
     )}:${dosDigitos(fecha.getSeconds())}`,
   ].join(' ');
+}
+
+/**
+ * Expediente irrepetible para un servicio PLUS.
+ * Formato: `<prefijo>-yyyyMMdd-HHmmss-XXXX` (4 caracteres aleatorios). El
+ * prefijo se configura en `config.servicios.plus.expedientePrefijo`.
+ */
+export function generarExpedientePlus() {
+  const prefijo = appConfig.servicios?.plus?.expedientePrefijo ?? 'PLUS';
+  const fecha = new Date();
+  const marca = [
+    `${fecha.getFullYear()}${dosDigitos(fecha.getMonth() + 1)}${dosDigitos(
+      fecha.getDate(),
+    )}`,
+    `${dosDigitos(fecha.getHours())}${dosDigitos(
+      fecha.getMinutes(),
+    )}${dosDigitos(fecha.getSeconds())}`,
+  ].join('-');
+  const aleatorio = Math.random()
+    .toString(36)
+    .slice(2, 6)
+    .toUpperCase()
+    .padEnd(4, '0');
+
+  return `${prefijo}-${marca}-${aleatorio}`;
 }
 
 /**
@@ -460,6 +511,7 @@ export function crearFiltrosVacios() {
     hasta: '',
     mes: '',
     usuario: '',
+    tipo: '',
     estado: '',
     cliente: '',
   };
@@ -469,20 +521,19 @@ export function crearFiltrosVacios() {
  * Convierte los filtros de la UI en parámetros de `GET /servicios`.
  * `mes` es excluyente con el rango de fechas.
  * @param {Object} filtros
- * @param {'operarios'|'coordinadores'} vista
  * @param {number} pagina
  * @param {number} limite
  */
-export function filtrosAParametros(filtros, vista, pagina, limite) {
+export function filtrosAParametros(filtros, pagina, limite) {
   const parametros = {
     pagina,
     limite,
-    vista,
     cliente: filtros.cliente,
     expediente: filtros.expediente?.trim(),
     id_interno: filtros.id_interno?.trim(),
     matricula: filtros.matricula?.trim(),
     usuario: filtros.usuario,
+    tipo: filtros.tipo,
     estado: filtros.estado,
   };
 

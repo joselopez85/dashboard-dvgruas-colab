@@ -63,6 +63,9 @@ No hay tests ni linter configurados. Verifica siempre con `npm run build`.
 13. Las fechas de los workers se muestran con el datepicker de la plantilla en
     formato `dd-mm-yyyy` (`src/composables/useDatepicker.js`). El locale español
     se registra en tiempo de ejecución; no se toca `public/assets/`.
+14. Los selects con búsqueda usan `src/components/ui/Select2Input.vue`. Select2
+    carga su JS bajo demanda y su CSS se enlaza en `index.html`; el desplegable
+    se monta en `<body>` con `z-index` por encima de los modales.
 
 ## Estructura
 
@@ -76,7 +79,7 @@ No hay tests ni linter configurados. Verifica siempre con `npm run build`.
 | `src/components/dashboard/`           | bloques del dashboard                      |
 | `src/components/workers/`             | cards, modal, formularios y logger         |
 | `src/components/servicios/`           | tabla, filtros, alta/edición y acciones    |
-| `src/components/ui/`                  | PageTitle, DatepickerInput, ModalShell...  |
+| `src/components/ui/`                  | PageTitle, DatepickerInput, Select2Input, ModalShell... |
 | `src/views/`                          | páginas                                    |
 | `src/config/`                         | app, menús, footer, tema, workers          |
 | `src/composables/`                    | head, scripts, gráficos, sidebar, swal...  |
@@ -100,8 +103,8 @@ Endpoints usados:
 | Servicio | Endpoints |
 |---|---|
 | Auth | `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `POST /auth/solicitar-acceso`, `POST /auth/solicitar-recuperacion`, `GET /auth/validar-recuperacion`, `POST /auth/restablecer-password` |
-| Catálogos | `GET /catalogos/clientes`, `GET /catalogos/roles`, `GET /catalogos/estados`, `GET /catalogos/servicio-estados`, `GET /catalogos/resultados`, `GET /catalogos/def-admitidas`, `GET /catalogos/tipos-vehiculos`, `GET /catalogos/usuarios`, `GET /catalogos/geocoding` |
-| Servicios | `GET /servicios`, `POST /servicios`, `PATCH /servicios/:id`, `PATCH /servicios/:id/valor-servicio`, `PATCH /servicios/:id/coordinadores/:idCoordinador/estado`, `PATCH /servicios/:id/coordinadores/:idCoordinador/cantidad`, `GET /servicios/origen`, `POST /servicios/:id/aceptar`, `POST /servicios/:id/comentarios`, `POST /servicios/:id/validar-importes`, `POST /servicios/calcular-servicio`, `POST /servicios/tarificar-servicio`, `POST /servicios/tarificar-kms` |
+| Catálogos | `GET /catalogos/clientes`, `GET /catalogos/roles`, `GET /catalogos/estados`, `GET /catalogos/servicio-estados`, `GET /catalogos/resultados`, `GET /catalogos/def-admitidas`, `GET /catalogos/tarifas-dv`, `GET /catalogos/tipos-vehiculos`, `GET /catalogos/usuarios`, `GET /catalogos/geocoding` |
+| Servicios | `GET /servicios`, `POST /servicios`, `POST /servicios/plus`, `PATCH /servicios/:id`, `PATCH /servicios/:id/valor-servicio`, `GET /servicios/origen`, `POST /servicios/:id/aceptar`, `POST /servicios/:id/comentarios`, `POST /servicios/:id/validar-importes`, `POST /servicios/calcular-servicio`, `POST /servicios/tarificar-servicio`, `POST /servicios/tarificar-kms` |
 | Jobs | `POST /jobs`, `GET /jobs/:id`, `GET /jobs/:id/stream`, `POST /jobs/:id/cancelar` |
 
 ## Autenticación
@@ -146,7 +149,8 @@ Login real contra la tabla `usuarios`:
   aparecer en jobs antiguos: el backend actual rechaza el lanzamiento con
   `409 LOCK_OCUPADO` antes de crear el job.
 - `POST /jobs` exige `menu_access` con `workers` (ADMIN entra siempre) y acepta
-  `cliente`, `es_coordinador`, `forzar` e `id_servicio`.
+  `cliente`, `forzar` e `id_servicio` (el tarificador ya no acepta
+  `es_coordinador`).
 - `POST /auth/solicitar-acceso` devuelve `yaTienePassword` y no regenera una
   contraseña existente. `/recibir-password` muestra un aviso cuando llega `true`.
 
@@ -156,14 +160,19 @@ Login real contra la tabla `usuarios`:
 `menu_access` `services` o `coord_services`.
 
 - Listado: `GET /servicios` con paginación (`50/100/200`) y filtros por
-  expediente, id interno, matrícula, fechas, mes, usuario, estado y cliente.
-  Los filtros viven en un modal (`ServiciosFiltersModal.vue`) y el botón
-  **Filtros** muestra un punto rojo cuando hay alguno aplicado. La toolbar tiene
-  búsqueda rápida con debounce que envía `q` (OR de expediente y matrícula).
-- Vista: el select solo aparece con `ver_select_usuarios === true`; las opciones
-  dependen de `ver_servicios_todos_operarios` y
-  `ver_servicios_todos_coordinadores`. La vista de coordinadores envía
-  `vista=coordinadores`.
+  expediente, id interno, matrícula, fechas, mes, usuario, resultado, estado y
+  cliente. Los filtros viven en un modal (`ServiciosFiltersModal.vue`) y el
+  botón **Filtros** muestra un punto rojo cuando hay alguno aplicado. La toolbar
+  tiene búsqueda rápida con debounce que envía `q` (OR de expediente y
+  matrícula). Los filtros de Usuario y Resultado usan `Select2Input.vue`
+  (buscador dentro del desplegable) y el de Usuario se recarga siempre con el
+  catálogo completo al abrir el modal; la búsqueda de `ServicioUsuarioModal`
+  mantiene una lista aparte para no contaminarlo.
+- **Copias de coordinador**: ya no hay vista ni tabla aparte. Cada copia es una
+  fila más de `servicios` con su propio `id`/`id_servicio`, marcada con
+  `notas_servicio.servicioDuplicado === true`. La toolbar tiene el interruptor
+  **Mostrar copias** y la tabla pinta la etiqueta **COPIA** en el Expediente.
+  Cualquier acción usa el `id`/`id_servicio` de la fila (la copia incluida).
 - Columnas: Expediente, Cliente (`servicios.cliente`, con miniatura provisional
   `/assets/images/user/user.png`), Matrícula, Usuario (`usuario_id`), Resultado,
   Estado, Fecha, Cantidad (`servicios.cantidad`), Valor fijo, Kms / valor,
@@ -172,7 +181,8 @@ Login real contra la tabla `usuarios`:
   muestra el código (`dnf`) y la descripción completa en el `title`. Los cruces
   usan `resultados`, `servicio-estados` y `def-admitidas`.
 - Expediente y Cliente quedan fijas (`position: sticky`) al hacer scroll
-  horizontal.
+  horizontal solo en escritorio (≥768 px); en móvil se desplazan con el resto
+  para poder alcanzar todas las columnas.
 - **Vista por tarifa del usuario del servicio**: `config.servicios.vistas.tarifas`
   compara la tarifa del propietario (`servicios.usuario_id` →
   `usuarios.tarifa_us`; en copias, la del coordinador). `OcultasEnColumnas`
@@ -220,53 +230,77 @@ Login real contra la tabla `usuarios`:
   `fecha_validacion` y `usuario_validador`; también se admite `validado: true`).
   El botón **Validar importes** solo aparece si el rol del usuario está en
   `config.servicios.importes.rolesPuedenValidarImportes` y el rol del propietario
-  del servicio (o de la copia de coordinador) está en
-  `config.servicios.importes.mostrarBotonSoloEnRoles`. Valida **solo la fila
-  visible**: el padre en la vista normal (`POST /servicios/:id/validar-importes`
-  con `es_coordinador: false`) o la copia en la vista de coordinadores
-  (`es_coordinador: true` + `id_coordinador`); no se propaga entre padre y
-  copias. En el detalle, un servicio validado muestra una franja verde superior
-  con icono de información y el texto **Importes del servicio confirmados**.
+  del servicio está en `config.servicios.importes.mostrarBotonSoloEnRoles`.
+  Valida **solo la fila visible** con `POST /servicios/:id/validar-importes`
+  (sin `es_coordinador` ni `id_coordinador`); las copias son independientes y
+  no se propagan. En el detalle, un servicio validado muestra una franja verde
+  superior con icono de información y el texto **Importes del servicio
+  confirmados**.
 - **Aceptar servicios** en toolbar: visible si el usuario tiene
   `puede_aceptar_servicio` y al menos un servicio seleccionado es elegible
   (estado aceptable y validación si aplica). Los servicios no elegibles se
   omiten y se reportan tras el lote. Cada aceptación queda registrada en
   `otros_parametros.aceptacion`.
-- **Detalle**: usuario ejecutor con nombre, edición de cantidad (padre o copia;
-  cada copia tiene su propia `servicios_coordinadores.cantidad`, editable solo
-  por ADMIN con `PATCH /servicios/:id/coordinadores/:idCoordinador/cantidad`),
+- **Detalle**: usuario ejecutor con nombre, edición de cantidad (cada fila,
+  incluida la copia, con su propia `cantidad`; siempre `PATCH /servicios/:id`),
   sección **Importes Kilómetros** visible cuando existe
   `otros_parametros.kms_operario_info` (kms por ruta, a descontar, operario,
   valor, tarifa, valor por km y es km 0). El icono de edición de
   `kms_calculado` usa `POST /servicios/tarificar-kms` cuando el rol del usuario
   autenticado está en `tiposTarifaCambiarImporteKms`. **Valor del servicio (a
   pagar)** es editable con `puede_cambiar_valor_servicio`: icono → modal
-  currency (€, >= 0, 2 decimales) → `PATCH /servicios/:id/valor-servicio`; en
-  copias se envía `es_coordinador` e `id_coordinador`. Botón **Validar importes**
-  según `importes.rolesPuedenValidarImportes` y
-  `importes.mostrarBotonSoloEnRoles`.
+  currency (€, >= 0, 2 decimales) → `PATCH /servicios/:id/valor-servicio` con
+  `{ valor_servicio }`. Botón **Validar importes** según
+  `importes.rolesPuedenValidarImportes` y `importes.mostrarBotonSoloEnRoles`.
 - **Auto-tarificación** (`config.servicios.autoEjecutarTarificacion`): al
   guardar un campo de `cambiosEn` (hoy `Cantidad`) y si la tarifa del propietario
   está en `soloEnTarifas` (`FIJO`, `TOT`), se llama a
-  `POST /servicios/tarificar-servicio` con `forzar: true`; en copias,
-  `es_coordinador: true`. El modal se cierra al terminar y se avisa del
-  resultado. Las tarifas manuales (TOT) se reportan como no tarificadas.
+  `POST /servicios/tarificar-servicio` con `forzar: true`. El modal se cierra al
+  terminar y se avisa del resultado. Las tarifas manuales (TOT) se reportan como
+  no tarificadas.
+- **Re-tarificar**: botón en el detalle, visible con `tarifica_servicios`.
+  Ejecuta `tarificar-servicio` con `forzar: true` sobre el `id_servicio` de la
+  fila y refresca el detalle.
 - **Copiar de origen** (solo alta): `ServicioOrigenModal.vue` consulta
   `GET /servicios/origen` y rellena los campos permitidos; no toca usuario,
   resultado, estado ni tarifa.
 - **Duplicar**: botón por fila; reutiliza el formulario en modo `duplicar`,
   añade `-001` a expediente e id interno y hace `POST /servicios`.
+- **Exportar**: botón en la toolbar visible para cualquier usuario autenticado.
+  `ServiciosExportModal.vue` exporta el listado filtrado (filtros, búsqueda `q`
+  y estado de copias) en CSV o XLSX. Si hay más de 1.000 registros, avisa y
+  trabaja por bloques manuales de 1.000; cada bloque se descarga con 5
+  peticiones de 200 (límite de `GET /servicios`). Respeta las columnas visibles
+  y los importes ocultos por tarifa o pendientes de validar. El XLSX usa
+  `write-excel-file` con import dinámico y el CSV lleva BOM UTF-8 y separador
+  `;` para Excel español.
+- **Servicios PLUS** (`config.servicios.plus`): botón **Nuevo Plus** en la
+  toolbar solo para los roles de `rolesPuedenCrear` (hoy ADMIN) con
+  `crud_servicios`. `ServicioPlusModal.vue` da de alta un importe manual con
+  expediente, fecha, usuario, resultado, cantidad, tarifa, importe y hasta 500
+  caracteres de observaciones. Se guarda en `servicios` con
+  `notas_servicio.es_plus = true`, `tarifa_aplicada = cod_tarifa` o `PLUS` y
+  `otros_parametros.observaciones = "texto"`. El alta usa `POST /servicios/plus`
+  y un PATCH posterior para `otros_parametros`; la edición usa
+  `PATCH /servicios/:id` reenviando `es_plus`. La tarifa se autocompleta
+  cruzando el
+  `idUsInterno` del usuario y el resultado con `GET /catalogos/tarifas-dv`; si
+  no cruza, se usa `PLUS` y 0. Los PLUS no se calculan ni se tarifican: la tabla
+  los marca con **PLUS**, oculta Duplicar y deja fuera de Acciones/Re-tarificar;
+  se anulan y recuperan como cualquier servicio.
+- **Plataforma**: en `ServicioFormModal` el select queda deshabilitado al
+  editar.
 - **Coordinadores**: si el usuario propietario tiene
   `usuarios.opciones.coordinadores`, aparece el checkbox y el payload incluye
-  `copiar_coordinadores`; el backend crea las copias que falten. En Editar, si
-  el servicio ya tiene copias, el usuario queda bloqueado y se muestra una
-  advertencia: para cambiarlo hay que anular o borrar manualmente la copia.
+  `copiar_coordinadores`; el backend crea copias como filas independientes de
+  `servicios` (marcadas con `notas_servicio.servicioDuplicado`). Editar o anular
+  el original no modifica las copias.
 - Los selects de Resultado y Estado aplican
   `config.servicios.nuevos.excluirResultados` y `excluirEstados`; al editar se
   conserva el valor actual aunque esté excluido.
-- Los duplicados (`EXPEDIENTE_DUPLICADO`, `SERVICIO_DUPLICADO`) y cualquier
-  error del formulario se muestran con SweetAlert; no hay franjas de alerta
-  dentro del modal.
+- Los errores del formulario se muestran con SweetAlert; no hay franjas de
+  alerta dentro del modal. El backend ya no devuelve `409` por expediente o
+  id. interno duplicado.
 - Editar se hace con el botón de cada fila (columna Acciones), no desde la
   toolbar. Solo aparece para estados de
   `config.servicios.edicion.estadosEditanServicios`. Los estados de
@@ -280,8 +314,8 @@ Login real contra la tabla `usuarios`:
   usuario autenticado está en `rolesNecesitanValidacionParaVerImporte`, el
   servicio debe estar validado. Confirma con SweetAlert, pasa a `ACEPT` y
   refresca la fila con el guiño. El backend añade
-  `otros_parametros.aceptacion = { fecha_aceptacion, usuario_aceptador }` al
-  padre o a la copia, conservando el resto de claves; también se aplica a la
+  `otros_parametros.aceptacion = { fecha_aceptacion, usuario_aceptador }` a la
+  fila aceptada, conservando el resto de claves; también se aplica a la
   aceptación masiva.
 - Comentarios internos: se guardan en `otros_parametros.comentarios` con
   `autorId`; solo se muestran al autor y se excluyen del JSON de detalles.
@@ -295,19 +329,16 @@ Login real contra la tabla `usuarios`:
   fila. Los estados de
   `config.servicios.btnRecuperarServicios.soloEstadosServicio` muestran
   **Recuperar**, que confirma y pasa el servicio a
-  `config.servicios.btnRecuperarServicios.regresarEstado`. En la vista normal se
-  actualiza el padre (`PATCH /servicios/:id`) y el backend propaga el estado a
-  sus copias; en la vista de coordinadores se actualiza solo la copia
-  seleccionada mediante `PATCH /servicios/:id/coordinadores/:idCoordinador/estado`.
+  `config.servicios.btnRecuperarServicios.regresarEstado` con
+  `PATCH /servicios/:id`. Cada fila (original o copia) es independiente: no se
+  propagan estados.
 - Acciones: `calcular-servicio` y `tarificar-servicio` en bucle con
   `forzar=true`; permisos `calcula_servicios` y `tarifica_servicios`
   (ADMIN entra siempre). SweetAlert pide confirmación y el modal muestra
-  progreso, resultado por servicio y registros con `WorkerLogger`. Al cerrar,
-  refresca la tabla, conserva la selección y lanza el guiño en las filas
-  procesadas. En la vista de coordinadores solo se permite **tarificar** y
-  actúa sobre las copias de `servicios_coordinadores`.
-- Editar y anular están deshabilitados en la vista de coordinadores: la API
-  actual solo permite editar el servicio padre. Para copias se usan Acciones.
+  progreso, resultado por servicio y registros con `WorkerLogger`. El resumen
+  incluye `con_error`, `pendientes_tipo_vhc` y `omitidos`; los servicios con
+  `con_error > 0` se marcan como fallidos. Al cerrar, refresca la tabla,
+  conserva la selección y lanza el guiño en las filas procesadas.
 - Los modales nuevos usan `ModalShell.vue` (blur de fondo, ESC, bloqueo de
   scroll y fade de entrada/salida). `WorkerModal.vue` tiene el mismo fade. El
   datepicker se monta en `<body>` y queda por encima del modal.

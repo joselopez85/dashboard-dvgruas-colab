@@ -21,7 +21,7 @@ import {
   variablesDuplicado,
   variablesNuevoServicio,
 } from "@/config/servicios";
-import { catalogosService, serviciosService } from "@/services/api";
+import { catalogosService } from "@/services/api";
 
 const props = defineProps({
   modo: { type: String, default: "crear" },
@@ -58,8 +58,6 @@ const clientesError = ref("");
 const resultadosLocales = ref([]);
 const copiarCoordinadores = ref(false);
 const origenAbierto = ref(false);
-const verificandoCopias = ref(false);
-const tieneCopiasCoordinadores = ref(false);
 
 const localidades = reactive({
   recogida: { items: [], loading: false, timer: null, pendiente: "" },
@@ -113,14 +111,6 @@ const coordinadoresUsuario = computed(() =>
 
 const mostrarCopiarCoordinadores = computed(
   () => coordinadoresUsuario.value.length > 0,
-);
-
-const usuarioBloqueado = computed(
-  () => esEdicion.value && tieneCopiasCoordinadores.value,
-);
-
-const usuarioNoEditable = computed(
-  () => esEdicion.value && (verificandoCopias.value || usuarioBloqueado.value),
 );
 
 const tituloModal = computed(() => {
@@ -600,31 +590,6 @@ async function cargarResultadosLocales() {
   }
 }
 
-async function verificarCopiasCoordinadores() {
-  if (!esEdicion.value || !props.servicio) return;
-
-  const id = props.servicio.id_servicio ?? props.servicio.id;
-  if (!id) return;
-
-  verificandoCopias.value = true;
-
-  try {
-    const datos = await serviciosService.listar({
-      vista: "coordinadores",
-      id_servicio: id,
-      pagina: 1,
-      limite: 1,
-    });
-
-    tieneCopiasCoordinadores.value = Number(datos?.total ?? 0) > 0;
-  } catch {
-    // Sin permiso o error de red: no se bloquea el usuario por precaución.
-    tieneCopiasCoordinadores.value = false;
-  } finally {
-    verificandoCopias.value = false;
-  }
-}
-
 onMounted(() => {
   if (clientesDisponibles.value.length === 0) {
     cargarClientesLocales();
@@ -633,8 +598,6 @@ onMounted(() => {
   if (props.resultados.length === 0) {
     cargarResultadosLocales();
   }
-
-  verificarCopiasCoordinadores();
 });
 
 onBeforeUnmount(() => {
@@ -665,13 +628,6 @@ onBeforeUnmount(() => {
         Copiar de origen
       </button>
     </template>
-
-    <div v-if="usuarioBloqueado" class="alert alert-warning" role="alert">
-      <strong>Este servicio tiene copias a coordinadores.</strong>
-      No es posible cambiar el operario (usuario). Para cambiarlo, anula el
-      servicio o pide al gestor de la base de datos que elimine manualmente la
-      copia del coordinador.
-    </div>
 
     <form class="row g-3" @submit.prevent="enviar">
       <fieldset class="row g-3 m-0" :disabled="guardando">
@@ -721,6 +677,7 @@ onBeforeUnmount(() => {
               v-model="formulario.plataforma"
               class="form-select"
               :class="{ 'is-invalid': errores.plataforma }"
+              :disabled="esEdicion"
               required
             >
               <option value="">Selecciona una plataforma</option>
@@ -803,13 +760,11 @@ onBeforeUnmount(() => {
                 :value="usuarioNombre || formulario.usuario_id"
                 placeholder="Sin seleccionar"
                 readonly
-                :disabled="usuarioNoEditable"
                 required
               />
               <button
                 class="btn btn-outline-primary"
                 type="button"
-                :disabled="usuarioNoEditable"
                 @click="emit('open-usuarios')"
               >
                 <i class="fa-solid fa-user-check me-2" aria-hidden="true"></i>

@@ -77,7 +77,7 @@ export function defaultFilters(id) {
   }
 
   if (id === 'tarificador') {
-    return { es_coordinador: false };
+    return {};
   }
 
   return {};
@@ -85,8 +85,7 @@ export function defaultFilters(id) {
 
 /**
  * Convierte los filtros de la UI en el payload de `POST /api/jobs`.
- * `id_servicio`, `forzar` y `es_coordinador` se envían ya preparados; la API
- * los aplicará cuando estén disponibles en el backend.
+ * `id_servicio` y `forzar` se envían ya preparados.
  */
 export function buildJobPayload(worker, filters) {
   if (!worker) return null;
@@ -112,7 +111,6 @@ export function buildJobPayload(worker, filters) {
       tipo: 'tarificador',
       id_servicio: null,
       forzar: false,
-      es_coordinador: Boolean(filters.es_coordinador),
     };
   }
 

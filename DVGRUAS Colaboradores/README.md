@@ -20,8 +20,8 @@ plantilla Admiro. La API real se desarrollará después en
 - Pantalla `/workers` con Extractor, Calculador y Tarificador: modal de filtros,
   ejecución, cancelación y logs en vivo (SSE + fallback a polling).
 - Pantalla `/servicios`: listado paginado con filtros, alta, edición, anulación y
-  acciones de cálculo/tarificación. Vista de operarios y coordinadores según
-  permisos del rol.
+  acciones de cálculo/tarificación. Las copias de coordinador son filas normales
+  del listado, marcadas con la etiqueta **COPIA**.
 - Dashboard completo adaptado a DV Grúas con datos de ejemplo.
 - Cliente HTTP preparado para desarrollo (`/api` por proxy) y producción
   (`https://api.dvgruas.cc/api`).
@@ -239,9 +239,8 @@ Todos los avisos y confirmaciones usan SweetAlert2 (`src/composables/useSwal.js`
 cargado desde los assets de la plantilla.
 
 > **Backend:** `/jobs` requiere `menu_access` con `workers` (ADMIN entra
-> siempre) y acepta `cliente`, `es_coordinador`, `forzar` e `id_servicio`.
-> `solicitar-acceso` devuelve `yaTienePassword`. El frontend ya consume ambos
-> contratos.
+> siempre) y acepta `cliente`, `forzar` e `id_servicio`. El tarificador ya no
+> acepta `es_coordinador`. `solicitar-acceso` devuelve `yaTienePassword`.
 
 ### Servicios
 
@@ -249,8 +248,9 @@ cargado desde los assets de la plantilla.
 `menu_access` `services` o `coord_services`.
 
 - **Listado**: `GET /servicios` con paginación de 50/100/200 y filtros en modal
-  por expediente, id interno, matrícula, rango de fechas, mes, usuario, estado y
-  cliente. La toolbar incluye una búsqueda rápida con debounce que envía `q`
+  por expediente, id interno, matrícula, rango de fechas, mes, usuario,
+  resultado, estado y cliente. Usuario y Resultado usan Select2 con buscador.
+  La toolbar incluye una búsqueda rápida con debounce que envía `q`
   (coincidencias en expediente o matrícula). La columna Cliente lleva una
   miniatura provisional (`/assets/images/user/user.png`) que se sustituirá por
   los logos definitivos.
@@ -262,7 +262,8 @@ cargado desde los assets de la plantilla.
   Los códigos se traducen con `resultados`, `servicio-estados` y
   `def-admitidas`; si no cruzan: `-UND-`, `-Sin estado-` y `-Desc-`.
 - **Columnas fijas**: Expediente y Cliente quedan visibles al hacer scroll
-  horizontal (`position: sticky`).
+  horizontal solo en escritorio (`position: sticky`, ≥768 px). En móvil no se
+  fijan para poder alcanzar el resto de columnas.
 - **Vista por tarifa del usuario del servicio**: `config.servicios.vistas.tarifas`
   aplica la tarifa del propietario del servicio o copia (no la del usuario
   autenticado). `OcultasEnColumnas` pinta `─` en el valor de esa fila y
@@ -285,10 +286,11 @@ cargado desde los assets de la plantilla.
 - **Detalles**: el botón de la última columna abre `ServicioDetalleModal.vue`
   con identificación, cliente y usuario, recogida/entrega, vehículo, importes,
   notas y `otros_parametros`.
-- **Vistas**: el select aparece solo con `ver_select_usuarios`; sus opciones
-  dependen de `ver_servicios_todos_operarios` y
-  `ver_servicios_todos_coordinadores`. La vista de coordinadores usa
-  `vista=coordinadores`.
+- **Copias de coordinador**: no hay vista ni tabla separada. Cada copia es una
+  fila de `servicios` con su propio `id`/`id_servicio`, marcada con
+  `notas_servicio.servicioDuplicado === true`. La toolbar tiene el interruptor
+  **Mostrar copias** y la tabla pinta **COPIA** en el Expediente. Cualquier
+  acción usa el `id`/`id_servicio` de la fila.
 - **Alta** (`POST /servicios`, `crud_servicios`): formulario completo con
   plataforma, cliente, usuario (tabla de selección), referencias, localidades
   con autocompletado, vehículo, resultado, notas y **Copiar de origen**. Estado,
@@ -299,47 +301,65 @@ cargado desde los assets de la plantilla.
   servicio, añade `-001` a Expediente e Id. interno y guarda con `POST`.
 - **Coordinadores**: si el usuario propietario tiene
   `usuarios.opciones.coordinadores`, el formulario muestra el checkbox de copia
-  y envía `copiar_coordinadores`. En Editar, si el servicio ya tiene copias, el
-  usuario no se puede cambiar; se muestra un aviso y hay que anular el servicio
-  o pedir al gestor de BD que elimine la copia.
+  y envía `copiar_coordinadores`. Las copias se crean como filas independientes
+  de `servicios`; editar o anular el original no las modifica.
 - **Edición** (`PATCH /servicios/:id_servicio`): botón en cada fila; solo para
   estados de `config.servicios.edicion.estadosEditanServicios`. Expediente e
-  Id. interno no se pueden modificar.
+  Id. interno no se pueden modificar. Plataforma queda deshabilitada.
+- **Servicios PLUS** (`config.servicios.plus`): botón **Nuevo Plus** para los
+  roles de `rolesPuedenCrear` (hoy ADMIN). El modal guarda un importe manual
+  (`notas_servicio.es_plus = true`) con expediente autogenerable, fecha,
+  usuario, resultado, cantidad, tarifa, importe y observaciones de hasta 500
+  caracteres en `otros_parametros.observaciones = "texto"`. La tarifa se cruza
+  con `tarifas_dv` por usuario y resultado; sin cruce se usa `PLUS` y 0. El alta
+  es `POST /servicios/plus` más un PATCH para `otros_parametros`; la edición
+  `PATCH /servicios/:id` (reenviando `es_plus`). No se calculan ni tarifican: la
+  tabla los marca **PLUS** y oculta Duplicar, Acciones y Re-tarificar; se anulan
+  y recuperan con normalidad.
 - **Columnas principales**: incluye Cantidad, Valor fijo y la columna Kms /
   valor, ordenadas por `id` descendente. Expediente y Cliente quedan fijas al
-  hacer scroll horizontal, se recortan a 15 caracteres (12 + `...`) y muestran
-  completos en tooltip al clic; el usuario muestra su nombre también al clic.
+  hacer scroll horizontal solo en escritorio; se recortan a 15 caracteres
+  (12 + `...`) y muestran completos en tooltip al clic; el usuario muestra su
+  nombre también al clic.
+- **Exportar**: botón visible para cualquier usuario autenticado. Exporta el
+  listado filtrado a CSV o XLSX con las columnas visibles y respetando los
+  importes ocultos. Si hay más de 1.000 registros, avisa y descarga por bloques
+  manuales de 1.000 (peticiones de 200, límite de la API).
 - **Validación de importes**: los roles de
   `rolesNecesitanValidacionParaVerImporte` ven `?` hasta que
   `otros_parametros.validacion` (backend: `fecha_validacion` +
   `usuario_validador`; también `validado: true`). El botón **Validar importes**
   solo aparece si el rol del usuario está en `importes.rolesPuedenValidarImportes`
   y el rol del propietario del servicio está en
-  `importes.mostrarBotonSoloEnRoles`. Valida solo la fila visible: el padre en la
-  vista normal o la copia seleccionada en la vista de coordinadores, sin
-  propagación. Si el servicio está validado, el detalle muestra arriba una
-  franja verde con icono de información: **Importes del servicio confirmados**.
+  `importes.mostrarBotonSoloEnRoles`. Valida solo la fila visible con
+  `POST /servicios/:id/validar-importes` (sin `es_coordinador` ni
+  `id_coordinador`); las copias son independientes y no se propagan. Si el
+  servicio está validado, el detalle muestra arriba una franja verde con icono
+  de información: **Importes del servicio confirmados**.
 - **Aceptar servicios**: botón masivo en toolbar, visible con
   `puede_aceptar_servicio` y al menos un servicio seleccionado elegible (estado y
   validación). Los no elegibles se omiten y se reportan. Cada aceptación guarda
   `otros_parametros.aceptacion`.
-- **Detalle**: edición de Cantidad (padre o copia, cada copia con su propia
-  cantidad), usuario ejecutor con nombre, validación de
-  importes y sección **Importes Kilómetros** cuando el servicio tiene
-  `otros_parametros.kms_operario_info`. Muestra kms por ruta, a descontar,
+- **Detalle**: edición de Cantidad (cada fila, incluida la copia, con su propia
+  cantidad y siempre vía `PATCH /servicios/:id`), usuario ejecutor con nombre,
+  validación de importes y sección **Importes Kilómetros** cuando el servicio
+  tiene `otros_parametros.kms_operario_info`. Muestra kms por ruta, a descontar,
   operario, valor, tarifa, valor por km y es km 0; el icono de edición de
   `kms_calculado` llama a `/servicios/tarificar-kms` si el rol del usuario
   autenticado está en `tiposTarifaCambiarImporteKms`. **Valor del servicio (a
   pagar)** se edita con `puede_cambiar_valor_servicio` mediante un modal
-  currency (€, >= 0, 2 decimales) y `PATCH /servicios/:id/valor-servicio`
-  (padre o copia de coordinador).
+  currency (€, >= 0, 2 decimales) y `PATCH /servicios/:id/valor-servicio` con
+  `{ valor_servicio }`.
+- **Re-tarificar**: botón del detalle visible con `tarifica_servicios`; ejecuta
+  `/servicios/tarificar-servicio` con `forzar=true` sobre el `id_servicio` de la
+  fila.
 - **Auto-tarificación**: si al guardar un campo de `cambiosEn` (hoy Cantidad) la
   tarifa del propietario está en `soloEnTarifas`, se ejecuta
-  `/servicios/tarificar-servicio` con `forzar`; en copias con
-  `es_coordinador`. El modal se cierra y se avisa; TOT/manual se reporta como no
-  tarificada.
-- **Errores del formulario**: duplicados y validaciones se muestran con
-  SweetAlert, sin franjas dentro del modal.
+  `/servicios/tarificar-servicio` con `forzar`. El modal se cierra y se avisa;
+  TOT/manual se reporta como no tarificada.
+- **Errores del formulario**: las validaciones se muestran con SweetAlert, sin
+  franjas dentro del modal. El backend ya no devuelve `409` por duplicados de
+  expediente o id. interno.
 - **Detalle**: botón de la fila. Muestra todo el servicio y permite aceptar
   (`ACEPT`) si el rol autenticado tiene `puede_aceptar_servicio` y, si aplica,
   el importe está validado; también añadir comentarios internos privados del
@@ -352,18 +372,17 @@ cargado desde los assets de la plantilla.
   confirmación. Los estados de
   `config.servicios.btnRecuperarServicios.soloEstadosServicio` ocultan Editar y
   muestran **Recuperar**, que confirma y pasa el servicio a
-  `btnRecuperarServicios.regresarEstado`: el padre y todas sus copias en la vista
-  normal; solo la copia seleccionada en la vista de coordinadores.
+  `btnRecuperarServicios.regresarEstado` con `PATCH /servicios/:id`. Cada fila
+  (original o copia) es independiente; no se propagan estados.
 - **Selección**: se marca con el checkbox o haciendo clic en cualquier parte de
   la fila. La cabecera selecciona toda la página.
 - **Acciones**: Calcular y Tarificar los servicios seleccionados en bucle con
   `forzar=true`. Requieren `calcula_servicios` / `tarifica_servicios` y muestran
   el progreso, el resultado por servicio y los registros del proceso (mismo
-  componente que Workers). Al cerrar, refresca la tabla, conserva la selección
-  y hace el guiño en las filas procesadas. En coordinadores solo se permite
-  tarificar y actúa sobre las copias de `servicios_coordinadores`.
-- Editar/Anular quedan deshabilitados en la vista de coordinadores: la API
-  actual solo modifica el servicio padre; para las copias se usan Acciones.
+  componente que Workers). El resumen incluye `con_error`,
+  `pendientes_tipo_vhc` y `omitidos`; los servicios con `con_error > 0` se marcan
+  como fallidos. Al cerrar, refresca la tabla, conserva la selección y hace el
+  guiño en las filas procesadas.
 
 Todos los modales comparten `ModalShell.vue` (o replican su comportamiento en
 Workers), con backdrop desenfocado (`backdrop-filter`), cierre con Escape,
@@ -413,6 +432,125 @@ la especificación:
 - `/assets/images/profile.png`
 
 Se sustituirán por los definitivos de DV Grúas más adelante.
+
+## Despliegue
+
+El frontend es estático. Caddy sirve `/var/www/dvgruas-dashboard` y la API vive
+en `https://api.dvgruas.cc/api`. El despliegue no toca Caddy, pm2, Postgres ni el
+backend.
+
+Rutas locales:
+
+```text
+Repo Git:  C:\Dev\AutoIARace\_DASHBOARDS\dvgruas
+App:       C:\Dev\AutoIARace\_DASHBOARDS\dvgruas\DVGRUAS Colaboradores
+```
+
+El `.git` está en la carpeta padre. El repo incluye `DVGRUAS Colaboradores` y
+cada nivel tiene su propio `.gitignore`: la raíz ignora `.opencode`, `.dev` y
+`opencode*`; la app ignora `node_modules`, `dist`, `.env`, logs, etc. Los
+scripts detectan la raíz Git automáticamente.
+
+### Requisitos
+
+- Windows con PowerShell 5.1+, o Linux/macOS con bash.
+- Node `^22.18.0 || >=24.12.0`.
+- `git`, `npm`, `ssh`, `scp`, `tar` y `curl`.
+- Clave SSH o ssh-agent configurados para `root@187.33.153.13`.
+- Repo en `main` y sin cambios sin commitear.
+
+### Estructura en el VPS
+
+```text
+/var/www/dvgruas-dashboard                  → symlink a la release activa
+/var/www/dvgruas-dashboard-releases/<id>/   → contenido de dist/
+/var/www/dvgruas-dashboard.bak.<fecha>/     → backup del primer despliegue
+```
+
+Se conservan las 3 últimas releases por defecto. El cambio de release es un
+cambio de symlink; no se publica nunca un `dist/` incompleto.
+
+### Primer despliegue
+
+Commitear desde la raíz del repo Git:
+
+```powershell
+cd "C:\Dev\AutoIARace\_DASHBOARDS\dvgruas"
+git add "DVGRUAS Colaboradores"
+git commit -m "Servicios PLUS, exportación y despliegue"
+git push origin main
+```
+
+Desplegar:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1"
+```
+
+En Linux/macOS, desde la raíz del repo:
+
+```bash
+chmod +x "DVGRUAS Colaboradores/scripts/deploy.sh"
+"DVGRUAS Colaboradores/scripts/deploy.sh"
+```
+
+El script pide escribir `DEPLOY`. Con `-Yes` / `--yes` no pregunta. Solo sube el
+contenido de `dist/`; nunca `node_modules`, `.git`, `.env` ni el código fuente.
+
+### Despliegues posteriores
+
+```powershell
+cd "C:\Dev\AutoIARace\_DASHBOARDS\dvgruas"
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" -Yes
+```
+
+Opciones útiles:
+
+```powershell
+# Usar el dist/ ya compilado, sin npm ci/build
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" -SinBuild -Yes
+
+# Cambiar servidor, destino o dominio
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" `
+  -Servidor root@187.33.153.13 `
+  -Destino /var/www/dvgruas-dashboard `
+  -Dominio https://dvgruas.cc
+```
+
+### Rollback
+
+```powershell
+# Volver a la release anterior
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" -Rollback -Yes
+
+# Volver a una release concreta
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" -Rollback -Release 20261205-153000-a1b2c3d -Yes
+```
+
+En Linux/macOS:
+
+```bash
+"DVGRUAS Colaboradores/scripts/deploy.sh" --rollback --yes
+"DVGRUAS Colaboradores/scripts/deploy.sh" --rollback --release 20261205-153000-a1b2c3d --yes
+```
+
+Si la primera publicación falla y no existe release anterior, el rollback
+restaura el backup `.bak.<fecha>` del contenido inicial.
+
+### Verificación
+
+El script comprueba automáticamente:
+
+```bash
+curl -fsS https://dvgruas.cc/ | grep -q 'id="app"'
+curl -sS -o /dev/null -w "%{http_code}" https://dvgruas.cc/reset-password   # 200
+curl -sS -o /dev/null -w "%{http_code}" https://dvgruas.cc/assets/images/favicon.png # 200
+```
+
+Si falla, restaura la release anterior y termina con error.
+
+`scripts/deploy-remote.sh` es el helper interno que se ejecuta en el VPS por SSH.
+No se lanza a mano.
 
 ## Bloqueo de robots
 

@@ -12,7 +12,9 @@ import PageTitle from '@/components/ui/PageTitle.vue';
 import ServicioAccionesModal from '@/components/servicios/ServicioAccionesModal.vue';
 import ServicioDetalleModal from '@/components/servicios/ServicioDetalleModal.vue';
 import ServicioFormModal from '@/components/servicios/ServicioFormModal.vue';
+import ServicioPlusModal from '@/components/servicios/ServicioPlusModal.vue';
 import ServicioUsuarioModal from '@/components/servicios/ServicioUsuarioModal.vue';
+import ServiciosExportModal from '@/components/servicios/ServiciosExportModal.vue';
 import ServiciosFiltersModal from '@/components/servicios/ServiciosFiltersModal.vue';
 import ServiciosTable from '@/components/servicios/ServiciosTable.vue';
 import ServiciosToolbar from '@/components/servicios/ServiciosToolbar.vue';
@@ -28,6 +30,8 @@ import {
   VEHICULOS_FALLBACK,
   claveServicio,
   crearFiltrosVacios,
+  esCopiaCoordinador,
+  esServicioPlus,
   filtrosAParametros,
   hayFiltros,
   importeValidado,
@@ -40,8 +44,19 @@ import {
   mapaTarifasUsuarios,
   normalizarClientes,
   permisosServicios,
+  puedeCrearServicioPlus,
 } from '@/config/servicios';
 import { catalogosService, serviciosService } from '@/services/api';
+import {
+  LIMITE_API_EXPORTACION,
+  TAMANO_BLOQUE_EXPORTACION,
+  columnasExportacion,
+  construirFilasExportacion,
+  descargarTexto,
+  descargarXlsx,
+  generarCsv,
+  nombreArchivoExportacion,
+} from '@/services/serviciosExport';
 import { useAuth } from '@/stores/auth';
 import { config } from '../../config';
 
@@ -51,13 +66,17 @@ const permisos = computed(() =>
   permisosServicios(user.value?.permissions, user.value?.options),
 );
 
+/** El alta PLUS es solo para los roles indicados (hoy ADMIN). */
+const puedeCrearPlus = computed(() =>
+  puedeCrearServicioPlus(user.value?.role, permisos.value),
+);
+
 const requiereValidacionImporte = computed(() =>
   (config.servicios?.rolesNecesitanValidacionParaVerImporte ?? [])
     .map((rol) => String(rol).toUpperCase())
     .includes(String(user.value?.role ?? '').toUpperCase()),
 );
 
-const vista = ref(user.value?.role === 'COOR' ? 'coordinadores' : 'operarios');
 const busqueda = ref('');
 const pagina = ref(1);
 const limite = ref(50);
@@ -66,29 +85,17 @@ const filas = ref([]);
 const cargando = ref(false);
 const errorCarga = ref('');
 const seleccion = ref([]);
+const mostrarCopias = ref(true);
+
+const filasVisibles = computed(() =>
+  mostrarCopias.value
+    ? filas.value
+    : filas.value.filter((fila) => !esCopiaCoordinador(fila)),
+);
 
 const filtrosActivos = reactive(crearFiltrosVacios());
 const filtrosAbiertos = ref(false);
 const hayFiltrosAplicados = computed(() => hayFiltros(filtrosActivos));
-
-const modos = computed(() => {
-  if (!permisos.value.verSelectUsuarios) return [];
-
-  const lista = [];
-
-  if (permisos.value.verTodosOperarios) {
-    lista.push({ value: 'operarios', label: 'Servicios Operarios' });
-  }
-
-  if (permisos.value.verTodosCoordinadores) {
-    lista.push({
-      value: 'coordinadores',
-      label: 'Servicios Coordinadores',
-    });
-  }
-
-  return lista;
-});
 
 // Catálogos
 const clientes = ref([]);
@@ -100,6 +107,12 @@ const tiposVehiculos = ref([]);
 const usuarios = ref([]);
 const usuariosCargando = ref(false);
 const usuariosError = ref('');
+
+// Lista independiente del selector de usuario. La búsqueda del modal no debe
+// contaminar el catálogo completo que usan los filtros y los formularios.
+const usuariosBusqueda = ref([]);
+const usuariosBusquedaCargando = ref(false);
+const usuariosBusquedaError = ref('');
 const rolesUsuarios = ref({});
 const tarifasUsuarios = ref({});
 
@@ -115,6 +128,25 @@ const detalleAbierto = ref(false);
 const detalleServicio = ref(null);
 const formRef = ref(null);
 const filasDestacadas = ref([]);
+
+// Catálogo de tarifas por usuario y resultado (solo ADMIN). Lo usa el modal
+// PLUS para autocompletar el importe al cruzar usuario + resultado.
+const tarifasDv = ref([]);
+const tarifasDvCargando = ref(false);
+const tarifasDvError = ref('');
+
+// Modal PLUS y selector de usuario compartido con el formulario normal.
+const plusAbierto = ref(false);
+const servicioPlusEditando = ref(null);
+const plusFormRef = ref(null);
+const usuarioPlusNombre = ref('');
+const usuarioDestino = ref('form');
+
+// Exportación del listado filtrado (CSV/XLSX por bloques de 1.000).
+const exportAbierto = ref(false);
+const exportando = ref(false);
+const exportError = ref('');
+const exportProgreso = reactive({ cargados: 0, total: 0 });
 
 let peticionActual = 0;
 let controlador = null;
@@ -133,14 +165,19 @@ const etiquetas = computed(() => ({
 }));
 
 const filasSeleccionadas = computed(() =>
-  filas.value.filter((fila) => seleccion.value.includes(claveServicio(fila))),
+  filasVisibles.value.filter((fila) =>
+    seleccion.value.includes(claveServicio(fila)),
+  ),
 );
 
-/** Un servicio padre puede tener varias copias de coordinador: no repetirlo. */
+/** Evita procesar dos veces el mismo id_servicio. */
 const filasParaAcciones = computed(() => {
   const vistos = new Set();
 
   return filasSeleccionadas.value.filter((fila) => {
+    // Los PLUS no se calculan ni se tarifican: nunca entran en Acciones.
+    if (esServicioPlus(fila)) return false;
+
     const id = String(fila?.id_servicio ?? fila?.id ?? '');
     if (!id || vistos.has(id)) return false;
     vistos.add(id);
@@ -148,18 +185,22 @@ const filasParaAcciones = computed(() => {
   });
 });
 
-const esCoordinador = computed(
-  () => vista.value === 'coordinadores' || user.value?.role === 'COOR',
+/** Oculta Acciones cuando toda la selección son servicios PLUS. */
+const soloPlusSeleccionados = computed(
+  () =>
+    filasSeleccionadas.value.length > 0 &&
+    filasSeleccionadas.value.every((fila) => esServicioPlus(fila)),
 );
 
-const puedeEditar = computed(
-  () => permisos.value.crud && vista.value !== 'coordinadores',
+/** Usuario preseleccionado en el modal de selección según el formulario. */
+const usuarioSeleccionadoModal = computed(() =>
+  usuarioDestino.value === 'plus'
+    ? servicioPlusEditando.value?.usuario_id ?? ''
+    : servicioEditando.value?.usuario_id ?? '',
 );
 
-const puedeDuplicar = computed(
-  () => permisos.value.crud && vista.value !== 'coordinadores',
-);
-
+const puedeEditar = computed(() => permisos.value.crud);
+const puedeDuplicar = computed(() => permisos.value.crud);
 const puedeRecuperar = computed(() => permisos.value.crud);
 
 const puedeAceptarServicios = computed(() =>
@@ -250,7 +291,6 @@ async function cargar({ conservarSeleccion = false } = {}) {
   try {
     const parametros = filtrosAParametros(
       filtrosActivos,
-      vista.value,
       pagina.value,
       limite.value,
     );
@@ -340,12 +380,12 @@ async function cargarCatalogos() {
   }
 }
 
-async function cargarUsuarios(query = '') {
+async function cargarUsuarios() {
   usuariosCargando.value = true;
   usuariosError.value = '';
 
   try {
-    const datos = await catalogosService.usuarios(query);
+    const datos = await catalogosService.usuarios();
     usuarios.value = Array.isArray(datos) ? datos : [];
     rolesUsuarios.value = {
       ...rolesUsuarios.value,
@@ -364,10 +404,24 @@ async function cargarUsuarios(query = '') {
   }
 }
 
-function cambiarVista(nuevaVista) {
-  vista.value = nuevaVista;
-  pagina.value = 1;
-  cargar();
+/**
+ * Búsqueda del modal `ServicioUsuarioModal`. Escribe solo en su lista para no
+ * dejar filtrado el catálogo completo de filtros y formularios.
+ */
+async function buscarUsuarios(query = '') {
+  usuariosBusquedaCargando.value = true;
+  usuariosBusquedaError.value = '';
+
+  try {
+    const datos = await catalogosService.usuarios(query);
+    usuariosBusqueda.value = Array.isArray(datos) ? datos : [];
+  } catch (error) {
+    usuariosBusquedaError.value =
+      error?.message || 'No se pudo cargar el selector de usuarios.';
+    usuariosBusqueda.value = [];
+  } finally {
+    usuariosBusquedaCargando.value = false;
+  }
 }
 
 function cambiarPagina(nuevaPagina) {
@@ -387,9 +441,146 @@ function aplicarFiltros(nuevos) {
   cargar();
 }
 
-function abrirFiltros() {
+function cambiarMostrarCopias(valor) {
+  mostrarCopias.value = Boolean(valor);
+
+  if (!mostrarCopias.value) {
+    const visibles = new Set(
+      filas.value
+        .filter((fila) => !esCopiaCoordinador(fila))
+        .map(claveServicio),
+    );
+    seleccion.value = seleccion.value.filter((id) => visibles.has(id));
+  }
+}
+
+async function abrirFiltros() {
   filtrosAbiertos.value = true;
-  if (!usuarios.value.length) cargarUsuarios();
+
+  // El modal siempre trabaja con el catálogo completo, no con la última
+  // búsqueda hecha en `ServicioUsuarioModal`.
+  await cargarUsuarios();
+}
+
+function abrirExportar() {
+  exportError.value = '';
+  exportProgreso.cargados = 0;
+  exportProgreso.total = 0;
+  exportAbierto.value = true;
+}
+
+/**
+ * Exporta el bloque solicitado del listado filtrado. Cada bloque son 1.000
+ * registros, descargados de 200 en 200 (límite de `GET /servicios`).
+ */
+async function exportarServicios({ formato, bloque }) {
+  if (exportando.value) return;
+
+  const totalRegistros = Number(total.value ?? 0);
+
+  if (totalRegistros <= 0) return;
+
+  const totalBloques = Math.max(
+    1,
+    Math.ceil(totalRegistros / TAMANO_BLOQUE_EXPORTACION),
+  );
+  const bloqueSeguro = Math.min(
+    Math.max(1, Number(bloque) || 1),
+    totalBloques,
+  );
+  const desde =
+    (bloqueSeguro - 1) * TAMANO_BLOQUE_EXPORTACION;
+  const objetivo = Math.min(
+    TAMANO_BLOQUE_EXPORTACION,
+    Math.max(0, totalRegistros - desde),
+  );
+
+  if (objetivo <= 0) return;
+
+  const paginaInicial =
+    Math.floor(desde / LIMITE_API_EXPORTACION) + 1;
+  const paginas = Math.ceil(objetivo / LIMITE_API_EXPORTACION);
+  const filasApi = [];
+
+  exportando.value = true;
+  exportError.value = '';
+  exportProgreso.cargados = 0;
+  exportProgreso.total = objetivo;
+
+  try {
+    for (let indice = 0; indice < paginas; indice += 1) {
+      const parametros = filtrosAParametros(
+        filtrosActivos,
+        paginaInicial + indice,
+        LIMITE_API_EXPORTACION,
+      );
+      const texto = busqueda.value.trim();
+      if (texto) parametros.q = texto;
+
+      const datos = await serviciosService.listar(parametros);
+      const items = Array.isArray(datos?.items) ? datos.items : [];
+
+      filasApi.push(...items);
+      exportProgreso.cargados = filasApi.length;
+
+      if (items.length === 0) break;
+      if (filasApi.length >= objetivo) break;
+    }
+
+    const filas = mostrarCopias.value
+      ? filasApi
+      : filasApi.filter((fila) => !esCopiaCoordinador(fila));
+
+    if (filas.length === 0) {
+      toastWarning(
+        'Sin datos para exportar',
+        'El bloque seleccionado no contiene servicios con los filtros actuales.',
+      );
+      return;
+    }
+
+    const columnas = columnasExportacion(permisos.value);
+    const filasExportacion = construirFilasExportacion(filas, {
+      permisos: permisos.value,
+      etiquetas: etiquetas.value,
+      tarifasUsuarios: tarifasUsuarios.value,
+      requiereValidacionImporte: requiereValidacionImporte.value,
+    });
+    const nombre = nombreArchivoExportacion(
+      formato,
+      bloqueSeguro,
+      totalBloques,
+    );
+
+    if (formato === 'csv') {
+      descargarTexto(
+        generarCsv(columnas, filasExportacion),
+        nombre,
+        'text/csv;charset=utf-8',
+      );
+    } else {
+      await descargarXlsx(columnas, filasExportacion, nombre);
+    }
+
+    toastSuccess(
+      'Exportación completada',
+      `${filasExportacion.length} servicio${
+        filasExportacion.length === 1 ? '' : 's'
+      } exportado${filasExportacion.length === 1 ? '' : 's'}${
+        totalBloques > 1
+          ? ` (bloque ${bloqueSeguro} de ${totalBloques})`
+          : ''
+      }.`,
+    );
+  } catch (error) {
+    exportError.value =
+      error?.body?.message ||
+      error?.message ||
+      'No se pudo generar el archivo de exportación.';
+    toastError('Exportación fallida', exportError.value);
+  } finally {
+    exportando.value = false;
+  }
 }
 
 function abrirNuevo() {
@@ -400,9 +591,68 @@ function abrirNuevo() {
   if (!usuarios.value.length) cargarUsuarios();
 }
 
+/**
+ * Carga `tarifas_dv` para cruzar usuario + resultado en el modal PLUS.
+ * El endpoint exige `crud_tarifas`; si falla, el modal permite guardar con
+ * tarifa `PLUS` e importe manual.
+ */
+async function cargarTarifasDv() {
+  if (!puedeCrearPlus.value || tarifasDvCargando.value) return;
+
+  tarifasDvCargando.value = true;
+  tarifasDvError.value = '';
+
+  try {
+    const datos = await catalogosService.tarifasDv();
+    tarifasDv.value = Array.isArray(datos) ? datos : [];
+  } catch (error) {
+    tarifasDv.value = [];
+    tarifasDvError.value =
+      error?.message ||
+      'No se pudieron cargar las tarifas; elige el importe manualmente.';
+  } finally {
+    tarifasDvCargando.value = false;
+  }
+}
+
+async function abrirNuevoPlus() {
+  if (!puedeCrearPlus.value) return;
+
+  servicioPlusEditando.value = null;
+  usuarioPlusNombre.value = '';
+  usuarioDestino.value = 'plus';
+
+  if (!usuarios.value.length) await cargarUsuarios();
+  if (!tarifasDv.value.length) await cargarTarifasDv();
+
+  plusAbierto.value = true;
+}
+
+async function abrirEditarPlus(fila) {
+  if (!puedeCrearPlus.value || !fila || !estadoEditable(fila)) return;
+
+  usuarioDestino.value = 'plus';
+
+  if (!usuarios.value.length) await cargarUsuarios();
+  if (!tarifasDv.value.length) await cargarTarifasDv();
+
+  servicioPlusEditando.value = fila;
+  usuarioPlusNombre.value =
+    usuarios.value.find((usuario) => usuario.id === fila.usuario_id)?.nombre ??
+    '';
+  plusAbierto.value = true;
+}
+
 function abrirEditar(fila) {
   if (!puedeEditar.value || !fila || !estadoEditable(fila)) return;
 
+  // Los PLUS se editan con su propio modal (todos los campos habilitados).
+  if (esServicioPlus(fila)) {
+    abrirEditarPlus(fila);
+    return;
+  }
+
+  usuarioDestino.value = 'form';
   modoFormulario.value = 'editar';
   servicioEditando.value = fila;
   usuarioNombre.value =
@@ -412,8 +662,9 @@ function abrirEditar(fila) {
 }
 
 function abrirDuplicar(fila) {
-  if (!puedeDuplicar.value || !fila) return;
+  if (!puedeDuplicar.value || !fila || esServicioPlus(fila)) return;
 
+  usuarioDestino.value = 'form';
   modoFormulario.value = 'duplicar';
   servicioEditando.value = fila;
   usuarioNombre.value =
@@ -427,15 +678,22 @@ function abrirAcciones() {
   accionesAbierto.value = true;
 }
 
-function abrirUsuarioModal() {
+function abrirUsuarioModal(destino = 'form') {
+  usuarioDestino.value = destino;
   usuarioModalAbierto.value = true;
 
-  if (!usuarios.value.length) {
-    cargarUsuarios();
-  }
+  // Cada apertura parte de una lista limpia y recarga el listado completo.
+  usuariosBusqueda.value = [];
+  buscarUsuarios();
 }
 
 function elegirUsuario(usuario) {
+  if (usuarioDestino.value === 'plus') {
+    plusFormRef.value?.aplicarUsuario(usuario);
+    usuarioPlusNombre.value = usuario.nombre || usuario.id;
+    return;
+  }
+
   formRef.value?.aplicarUsuario(usuario);
   usuarioNombre.value = usuario.nombre || usuario.id;
 }
@@ -461,17 +719,6 @@ function mostrarErrorGuardado(error) {
     error?.body?.message ||
     error?.message ||
     'No se pudo guardar el servicio.';
-  const code = error?.body?.code || error?.code;
-
-  if (code === 'EXPEDIENTE_DUPLICADO') {
-    swalAlert('warning', 'Expediente duplicado', mensaje);
-    return;
-  }
-
-  if (code === 'SERVICIO_DUPLICADO') {
-    swalAlert('warning', 'Id. interno duplicado', mensaje);
-    return;
-  }
 
   swalAlert('error', 'No se pudo guardar el servicio', mensaje);
 }
@@ -551,6 +798,70 @@ async function guardar(payload) {
   if (guardado) {
     await nextTick();
     formRef.value?.cerrar();
+    await cargar();
+    darGuiño(idGuardado);
+  }
+}
+
+/**
+ * Guarda un servicio PLUS. El alta usa `POST /servicios/plus` (respuesta
+ * envuelta en `{ servicio }`); la edición reutiliza `PATCH /servicios/:id` y
+ * reenvía `notas_servicio.es_plus = true`.
+ */
+async function guardarPlus(payload) {
+  guardando.value = true;
+  let guardado = false;
+  let idGuardado = '';
+
+  try {
+    if (servicioPlusEditando.value) {
+      idGuardado = claveServicio(servicioPlusEditando.value);
+      await serviciosService.actualizar(idGuardado, payload);
+      toastSuccess(
+        'Servicio PLUS actualizado',
+        'Los cambios se han guardado.',
+      );
+    } else {
+      // `POST /servicios/plus` no admite `otros_parametros`; se guardan
+      // después con un PATCH sobre la fila recién creada.
+      const {
+        otros_parametros: otrosParametros,
+        ...datosAlta
+      } = payload;
+      const respuesta = await serviciosService.crearPlus(datosAlta);
+      const creado = respuesta?.servicio ?? respuesta;
+      idGuardado = claveServicio(creado);
+
+      if (otrosParametros && idGuardado) {
+        try {
+          await serviciosService.actualizar(idGuardado, {
+            otros_parametros: otrosParametros,
+          });
+        } catch {
+          toastError(
+            'Servicio PLUS creado',
+            'No se pudieron guardar las observaciones.',
+          );
+        }
+      }
+
+      toastSuccess(
+        'Servicio PLUS creado',
+        'El importe manual se ha dado de alta.',
+      );
+      pagina.value = 1;
+    }
+
+    guardado = true;
+  } catch (error) {
+    mostrarErrorGuardado(error);
+  } finally {
+    guardando.value = false;
+  }
+
+  if (guardado) {
+    await nextTick();
+    plusFormRef.value?.cerrar();
     await cargar();
     darGuiño(idGuardado);
   }
@@ -640,25 +951,10 @@ async function recuperarServicio(fila) {
   const id = fila.id_servicio ?? fila.id;
   const estadoRegreso =
     config.servicios?.btnRecuperarServicios?.regresarEstado ?? 'CONFR';
-  const esCopia = esCoordinador.value;
-
-  if (esCopia && !fila.usuario_id) {
-    await swalAlert(
-      'error',
-      'No se pudo recuperar el servicio',
-      'No se pudo identificar la copia de coordinador.',
-    );
-    return;
-  }
-
-  const nombreCopia =
-    etiquetas.value.usuarios?.[fila.usuario_id] || fila.usuario_id;
   const aceptado = await confirm({
     icon: 'question',
     title: '¿Recuperar servicio?',
-    text: esCopia
-      ? `La copia de coordinador de ${nombreCopia} pasará al estado ${estadoRegreso}. No se modifican las demás copias ni el servicio padre.`
-      : `El servicio ${fila.expediente || ''} pasará al estado ${estadoRegreso}. Si tiene copias de coordinador, también se recuperarán.`,
+    text: `El servicio ${fila.expediente || ''} pasará al estado ${estadoRegreso}.`,
     confirmText: 'Sí, recuperar',
     cancelText: 'Cancelar',
   });
@@ -668,17 +964,9 @@ async function recuperarServicio(fila) {
   cargando.value = true;
 
   try {
-    if (esCopia) {
-      await serviciosService.cambiarEstadoCoordinador(
-        id,
-        fila.usuario_id,
-        estadoRegreso,
-      );
-    } else {
-      await serviciosService.actualizar(id, {
-        estado_servicio: estadoRegreso,
-      });
-    }
+    await serviciosService.actualizar(id, {
+      estado_servicio: estadoRegreso,
+    });
 
     toastSuccess(
       'Servicio recuperado',
@@ -851,6 +1139,7 @@ watch(busqueda, (valor) => {
 onMounted(() => {
   cargarCatalogos();
   cargarUsuarios();
+  if (puedeCrearPlus.value) cargarTarifasDv();
   cargar();
 });
 
@@ -873,17 +1162,20 @@ onBeforeUnmount(() => {
     <div class="card dv-servicios-card">
       <div class="card-header card-no-border pb-0">
         <ServiciosToolbar
-          :vista="vista"
-          :modos="modos"
           :seleccionados="seleccion.length"
           :permisos="permisos"
           :loading="cargando"
           :busqueda="busqueda"
           :filtros-aplicados="hayFiltrosAplicados"
           :puede-aceptar-servicios="puedeAceptarServicios"
-          @update:vista="cambiarVista"
+          :mostrar-copias="mostrarCopias"
+          :puede-crear-plus="puedeCrearPlus"
+          :bloquear-acciones="soloPlusSeleccionados"
+          @update:mostrar-copias="cambiarMostrarCopias"
           @update:busqueda="busqueda = $event"
           @nuevo="abrirNuevo"
+          @nuevo-plus="abrirNuevoPlus"
+          @exportar="abrirExportar"
           @aceptar="aceptarSeleccionados"
           @anular="anularSeleccionados"
           @acciones="abrirAcciones"
@@ -893,17 +1185,6 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="card-body pt-3">
-        <div
-          v-if="vista === 'coordinadores' && permisos.crud"
-          class="alert alert-info py-2"
-          role="status"
-        >
-          La vista de coordinadores trabaja sobre cada copia.
-          <strong>Recuperar</strong> devuelve solo la copia seleccionada a su
-          estado anterior. Editar y Anular están deshabilitados; usa
-          <strong>Acciones</strong> para recalcular o tarificar las copias.
-        </div>
-
         <div v-if="errorCarga" class="alert alert-danger d-flex flex-wrap align-items-center gap-3" role="alert">
           <span class="flex-grow-1">{{ errorCarga }}</span>
           <button class="btn btn-sm btn-outline-danger" type="button" @click="cargar">
@@ -913,7 +1194,7 @@ onBeforeUnmount(() => {
         </div>
 
         <ServiciosTable
-          :filas="filas"
+          :filas="filasVisibles"
           :loading="cargando"
           :pagina="pagina"
           :limite="limite"
@@ -946,8 +1227,22 @@ onBeforeUnmount(() => {
     :estados="estados"
     :usuarios="usuarios"
     :usuarios-loading="usuariosCargando"
+    :resultados="resultados"
     @close="filtrosAbiertos = false"
     @apply="aplicarFiltros"
+  />
+
+  <ServiciosExportModal
+    v-if="exportAbierto"
+    :total="total"
+    :filtros-aplicados="hayFiltrosAplicados"
+    :busqueda="busqueda"
+    :mostrar-copias="mostrarCopias"
+    :exportando="exportando"
+    :progreso="exportProgreso"
+    :error="exportError"
+    @close="exportAbierto = false"
+    @export="exportarServicios"
   />
 
   <ServicioFormModal
@@ -966,26 +1261,40 @@ onBeforeUnmount(() => {
     :usuarios="usuarios"
     @close="formAbierto = false"
     @submit="guardar"
-    @open-usuarios="abrirUsuarioModal"
+    @open-usuarios="abrirUsuarioModal('form')"
+  />
+
+  <ServicioPlusModal
+    v-if="plusAbierto"
+    ref="plusFormRef"
+    :servicio="servicioPlusEditando"
+    :guardando="guardando"
+    :resultados="resultados"
+    :usuarios="usuarios"
+    :usuario-nombre="usuarioPlusNombre"
+    :tarifas-dv="tarifasDv"
+    :tarifas-cargando="tarifasDvCargando"
+    :tarifas-error="tarifasDvError"
+    @close="plusAbierto = false"
+    @submit="guardarPlus"
+    @open-usuarios="abrirUsuarioModal('plus')"
   />
 
   <ServicioUsuarioModal
     v-if="usuarioModalAbierto"
-    :usuarios="usuarios"
-    :loading="usuariosCargando"
-    :error="usuariosError"
-    :seleccionado="servicioEditando?.usuario_id ?? ''"
+    :usuarios="usuariosBusqueda"
+    :loading="usuariosBusquedaCargando"
+    :error="usuariosBusquedaError"
+    :seleccionado="usuarioSeleccionadoModal"
     @close="usuarioModalAbierto = false"
     @select="elegirUsuario"
-    @search="cargarUsuarios"
+    @search="buscarUsuarios"
   />
 
   <ServicioAccionesModal
     v-if="accionesAbierto"
     :filas="filasParaAcciones"
     :permisos="permisos"
-    :es-coordinador="esCoordinador"
-    :solo-tarificar="vista === 'coordinadores'"
     @close="cerrarAcciones"
     @done="accionesTerminadas"
   />
@@ -999,7 +1308,6 @@ onBeforeUnmount(() => {
     :nombres-usuarios="etiquetas.usuarios"
     :roles-usuarios="rolesUsuarios"
     :tarifas-usuarios="tarifasUsuarios"
-    :es-coordinador="esCoordinador"
     @close="cerrarDetalle"
     @actualizado="alActualizarServicio"
   />

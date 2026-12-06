@@ -1,19 +1,19 @@
 <script setup>
-import { ref } from 'vue';
-import ModalShell from '@/components/ui/ModalShell.vue';
-import { useModalClose } from '@/composables/useModalClose';
-import { alert as swalAlert } from '@/composables/useSwal';
+import { ref } from "vue";
+import ModalShell from "@/components/ui/ModalShell.vue";
+import { useModalClose } from "@/composables/useModalClose";
+import { alert as swalAlert } from "@/composables/useSwal";
 
 const props = defineProps({
   valor: { type: [Number, String], default: 0 },
   guardando: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['close', 'guardar']);
+const emit = defineEmits(["close", "guardar"]);
 
 const shell = ref(null);
 const cerrarModal = useModalClose(shell, emit);
-const valorTexto = ref(String(props.valor ?? 0).replace('.', ','));
+const valorTexto = ref(String(props.valor ?? 0).replace(".", ","));
 
 const TEXTO_VALIDO = /^\d+(?:[.,]\d{1,2})?$/;
 
@@ -23,36 +23,36 @@ function cerrar() {
 }
 
 async function guardar() {
-  const texto = String(valorTexto.value ?? '').trim();
+  const texto = String(valorTexto.value ?? "").trim();
 
   if (!TEXTO_VALIDO.test(texto)) {
     await swalAlert(
-      'warning',
-      'Importe no válido',
-      'Introduce un número mayor o igual que 0, con hasta 2 decimales.',
+      "warning",
+      "Importe no válido",
+      "Introduce un número mayor o igual que 0, con hasta 2 decimales.",
     );
     return;
   }
 
-  const numero = Number(texto.replace(',', '.'));
+  const numero = Number(texto.replace(",", "."));
 
   if (!Number.isFinite(numero) || numero < 0) {
     await swalAlert(
-      'warning',
-      'Importe no válido',
-      'El valor del servicio debe ser un número mayor o igual que 0.',
+      "warning",
+      "Importe no válido",
+      "El valor del servicio debe ser un número mayor o igual que 0.",
     );
     return;
   }
 
-  emit('guardar', Number(numero.toFixed(2)));
+  emit("guardar", Number(numero.toFixed(2)));
 }
 </script>
 
 <template>
   <ModalShell
     ref="shell"
-    title="Cambiar valor del servicio"
+    title="Cambiar vr. del servicio"
     subtitle="Indica el nuevo importe a pagar por el servicio."
     size="sm"
     :busy="guardando"

@@ -1,7 +1,8 @@
 <script setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import DatepickerInput from '@/components/ui/DatepickerInput.vue';
 import ModalShell from '@/components/ui/ModalShell.vue';
+import Select2Input from '@/components/ui/Select2Input.vue';
 import { useModalClose } from '@/composables/useModalClose';
 import { compareDates } from '@/composables/useDatepicker';
 import { crearFiltrosVacios } from '@/config/servicios';
@@ -12,6 +13,7 @@ const props = defineProps({
   estados: { type: Array, default: () => [] },
   usuarios: { type: Array, default: () => [] },
   usuariosLoading: { type: Boolean, default: false },
+  resultados: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['close', 'apply']);
@@ -20,6 +22,53 @@ const borrador = reactive({ ...crearFiltrosVacios(), ...props.filtros });
 const error = ref('');
 const shell = ref(null);
 const cerrarModal = useModalClose(shell, emit);
+
+/** Opciones del Select2 de usuario: valor = id, texto = nombre + id. */
+const usuariosOpciones = computed(() => {
+  const lista = (props.usuarios ?? []).map((usuario) => ({
+    value: usuario.id,
+    // `nombre` ya incluye nombre y apellidos; `id` es el código de operario.
+    label: `${usuario.nombre || usuario.id} · ${usuario.id}`,
+  }));
+
+  if (
+    borrador.usuario &&
+    !lista.some((opcion) => opcion.value === borrador.usuario)
+  ) {
+    lista.push({
+      value: borrador.usuario,
+      label: borrador.usuario,
+    });
+  }
+
+  return [
+    { value: '', label: 'Todos los usuarios' },
+    ...lista,
+  ];
+});
+
+/** Opciones del Select2 de resultado: valor = `cod_resultado`. */
+const resultadosOpciones = computed(() => {
+  const lista = (props.resultados ?? []).map((resultado) => ({
+    value: resultado.cod_resultado,
+    label: `${resultado.cod_resultado} - ${resultado.detalle}`,
+  }));
+
+  if (
+    borrador.tipo &&
+    !lista.some((opcion) => opcion.value === borrador.tipo)
+  ) {
+    lista.push({
+      value: borrador.tipo,
+      label: borrador.tipo,
+    });
+  }
+
+  return [
+    { value: '', label: 'Todos los resultados' },
+    ...lista,
+  ];
+});
 
 function limpiar() {
   Object.assign(borrador, crearFiltrosVacios());
@@ -128,20 +177,30 @@ function aplicar() {
           <label class="col-form-label" for="dv-filtro-usuario">
             Usuario
           </label>
-          <select
+          <Select2Input
             id="dv-filtro-usuario"
             v-model="borrador.usuario"
-            class="form-select"
+            :options="usuariosOpciones"
+            placeholder="Todos los usuarios"
             :disabled="usuariosLoading"
-          >
-            <option value="">Todos los usuarios</option>
-            <option v-for="usuario in usuarios" :key="usuario.id" :value="usuario.id">
-              {{ usuario.nombre }} · {{ usuario.id }}
-            </option>
-          </select>
+          />
           <small v-if="usuariosLoading" class="form-text text-muted">
             Cargando usuarios...
           </small>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="form-group">
+          <label class="col-form-label" for="dv-filtro-resultado">
+            Resultado
+          </label>
+          <Select2Input
+            id="dv-filtro-resultado"
+            v-model="borrador.tipo"
+            :options="resultadosOpciones"
+            placeholder="Todos los resultados"
+          />
         </div>
       </div>
 

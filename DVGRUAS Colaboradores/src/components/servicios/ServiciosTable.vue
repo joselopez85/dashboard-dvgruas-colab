@@ -7,6 +7,8 @@ import {
   TAMANOS_PAGINA,
   claveServicio,
   colorEstado,
+  esCopiaCoordinador,
+  esServicioPlus,
   formatoImporte,
   formatearFechaApi,
   importeValidado,
@@ -294,6 +296,12 @@ function importeColumna(fila) {
                   {{ truncarTexto(fila.expediente || "—", 15) }}
                 </span>
               </ClickTooltip>
+              <span v-if="esCopiaCoordinador(fila)" class="dv-badge-copia">
+                COPIA
+              </span>
+              <span v-if="esServicioPlus(fila)" class="dv-badge-plus">
+                PLUS
+              </span>
             </td>
 
             <td>
@@ -413,7 +421,7 @@ function importeColumna(fila) {
               </button>
 
               <button
-                v-if="puedeDuplicar"
+                v-if="puedeDuplicar && !esServicioPlus(fila)"
                 class="btn btn-sm btn-outline-primary me-2"
                 type="button"
                 title="Duplicar servicio"
@@ -439,7 +447,7 @@ function importeColumna(fila) {
             <td :colspan="totalColumnas" class="text-center py-5">
               <p class="mb-1 f-w-600">No hay servicios con estos filtros.</p>
               <p class="mb-0 text-muted">
-                Prueba a limpiar los filtros o cambia la vista.
+                Prueba a limpiar los filtros o recargar la lista.
               </p>
             </td>
           </tr>

@@ -18,6 +18,7 @@ import { config } from "../../../config";
 import {
   autoTarificaCampo,
   comentariosDeServicio,
+  esServicioPlus,
   formatoImporte,
   formatearFechaApi,
   importeValidado,
@@ -39,7 +40,6 @@ const props = defineProps({
   nombresUsuarios: { type: Object, default: () => ({}) },
   rolesUsuarios: { type: Object, default: () => ({}) },
   tarifasUsuarios: { type: Object, default: () => ({}) },
-  esCoordinador: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["close", "actualizado"]);
@@ -59,6 +59,7 @@ const guardandoValor = ref(false);
 const kmsAbierto = ref(false);
 const guardandoKms = ref(false);
 const validando = ref(false);
+const retarificando = ref(false);
 let desmontado = false;
 
 onBeforeUnmount(() => {
@@ -92,6 +93,9 @@ function etiqueta(mapa, codigo, fallback = "—") {
 
 const notas = computed(() => notasDeServicio(servicioActual.value));
 
+/** Los PLUS son manuales: no se calculan, no se tarifican ni se editan aquí. */
+const esPlus = computed(() => esServicioPlus(servicioActual.value));
+
 const validado = computed(() => importeValidado(servicioActual.value));
 const importeVisible = computed(
   () => !props.requiereValidacionImporte || validado.value,
@@ -122,17 +126,19 @@ const puedeEditarKms = computed(() => {
 });
 
 const puedeEditarCantidad = computed(
-  () => props.permisos.crud === true,
+  () => props.permisos.crud === true && !esPlus.value,
 );
-const autoTarificaCantidad = computed(() =>
-  autoTarificaCampo(
-    servicioActual.value,
-    "Cantidad",
-    props.tarifasUsuarios,
-  ),
+const autoTarificaCantidad = computed(
+  () =>
+    !esPlus.value &&
+    autoTarificaCampo(
+      servicioActual.value,
+      "Cantidad",
+      props.tarifasUsuarios,
+    ),
 );
 const puedeEditarValorServicio = computed(
-  () => props.permisos.puedeCambiarValorServicio === true,
+  () => props.permisos.puedeCambiarValorServicio === true && !esPlus.value,
 );
 
 const camposKms = computed(() => {
@@ -498,21 +504,8 @@ async function recargarDetalle() {
   const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
 
   try {
-    if (props.esCoordinador) {
-      const datos = await serviciosService.listar({
-        vista: "coordinadores",
-        id_servicio: id,
-        pagina: 1,
-        limite: 100,
-      });
-      const fila = (datos?.items ?? []).find(
-        (item) => item.usuario_id === servicioActual.value.usuario_id,
-      );
-      if (fila) servicioActual.value = { ...servicioActual.value, ...fila };
-    } else {
-      const fila = await serviciosService.obtener(id);
-      if (fila) servicioActual.value = { ...servicioActual.value, ...fila };
-    }
+    const fila = await serviciosService.obtener(id);
+    if (fila) servicioActual.value = { ...servicioActual.value, ...fila };
   } catch {
     // Se mantienen los datos locales si falla la recarga.
   }
@@ -523,6 +516,8 @@ async function recargarDetalle() {
  * lo permiten. Devuelve `resultado` o `null` si no aplica.
  */
 async function ejecutarTarificacionAutomatica(id, campo) {
+  if (esPlus.value) return null;
+
   if (
     !autoTarificaCampo(
       servicioActual.value,
@@ -534,7 +529,6 @@ async function ejecutarTarificacionAutomatica(id, campo) {
   }
 
   const respuesta = await serviciosService.tarificar(id, {
-    esCoordinador: props.esCoordinador,
     forzar: true,
   });
 
@@ -575,25 +569,8 @@ async function guardarCantidad(cantidad) {
   const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
 
   try {
-    if (props.esCoordinador) {
-      const respuesta = await serviciosService.cambiarCantidadCoordinador(
-        id,
-        servicioActual.value.usuario_id,
-        cantidad,
-      );
-
-      if (respuesta?.servicio) {
-        servicioActual.value = {
-          ...servicioActual.value,
-          ...respuesta.servicio,
-        };
-      } else {
-        await recargarDetalle();
-      }
-    } else {
-      const actualizado = await serviciosService.actualizar(id, { cantidad });
-      servicioActual.value = { ...servicioActual.value, ...actualizado };
-    }
+    const actualizado = await serviciosService.actualizar(id, { cantidad });
+    servicioActual.value = { ...servicioActual.value, ...actualizado };
   } catch (error) {
     await swalAlert(
       "error",
@@ -633,13 +610,10 @@ async function guardarValorServicio(valorServicio) {
   const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
 
   try {
-    const respuesta = await serviciosService.cambiarValorServicio(id, {
+    const respuesta = await serviciosService.cambiarValorServicio(
+      id,
       valorServicio,
-      esCoordinador: props.esCoordinador,
-      idCoordinador: props.esCoordinador
-        ? servicioActual.value.usuario_id
-        : "",
-    });
+    );
 
     if (respuesta?.servicio) {
       servicioActual.value = {
@@ -698,7 +672,6 @@ async function guardarKms(kms) {
       servicioActual.value.id,
       info.tarifa_kms,
       kms,
-      props.esCoordinador,
     );
     await recargarDetalle();
     kmsAbierto.value = false;
@@ -725,17 +698,10 @@ async function guardarKms(kms) {
 async function validarImportes() {
   if (!puedeValidar.value || validando.value) return;
 
-  const esCopia = props.esCoordinador;
-  const nombreCopia = nombreUsuario(
-    servicioActual.value.usuario_id,
-    props.nombresUsuarios,
-  );
   const aceptado = await confirm({
     icon: "question",
     title: "¿Validar los importes?",
-    text: esCopia
-      ? `La copia de coordinador de ${nombreCopia} quedará validada. No se modifica el servicio padre ni las demás copias.`
-      : "El servicio quedará validado. No se modifican las copias de coordinador.",
+    text: "El servicio quedará validado.",
     confirmText: "Sí, validar",
     cancelText: "Cancelar",
   });
@@ -746,10 +712,7 @@ async function validarImportes() {
 
   try {
     const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
-    const respuesta = await serviciosService.validarImportes(id, {
-      esCoordinador: esCopia,
-      idCoordinador: esCopia ? servicioActual.value.usuario_id : "",
-    });
+    const respuesta = await serviciosService.validarImportes(id);
 
     if (respuesta?.servicio) {
       servicioActual.value = {
@@ -772,6 +735,60 @@ async function validarImportes() {
     validando.value = false;
   }
 }
+
+async function retarificar() {
+  if (retarificando.value || esPlus.value) return;
+
+  const aceptado = await confirm({
+    icon: "question",
+    title: "¿Re-tarificar el servicio?",
+    text: "Se ejecutará la tarificación con forzar=true y se actualizarán los importes.",
+    confirmText: "Sí, re-tarificar",
+    cancelText: "Cancelar",
+  });
+
+  if (!aceptado) return;
+
+  retarificando.value = true;
+  const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+
+  try {
+    const respuesta = await serviciosService.tarificar(id, { forzar: true });
+
+    if (respuesta?.servicio) {
+      servicioActual.value = {
+        ...servicioActual.value,
+        ...respuesta.servicio,
+      };
+    } else {
+      await recargarDetalle();
+    }
+
+    const tarificados = Number(respuesta?.resultado?.tarificados ?? 0);
+
+    if (tarificados > 0) {
+      toastSuccess(
+        "Servicio re-tarificado",
+        "Los importes se han recalculado.",
+      );
+    } else {
+      toastWarning(
+        "Servicio re-tarificado",
+        "No se tarificó: la tarifa se gestiona manualmente o el servicio se omitió.",
+      );
+    }
+
+    emit("actualizado", id, true);
+  } catch (error) {
+    await swalAlert(
+      "error",
+      "No se pudo re-tarificar",
+      error?.message || "Inténtalo de nuevo.",
+    );
+  } finally {
+    retarificando.value = false;
+  }
+}
 </script>
 
 <template>
@@ -780,7 +797,7 @@ async function validarImportes() {
     title="Detalle del servicio"
     :subtitle="servicioActual.expediente || servicioActual.id_servicio"
     size="xl"
-    :busy="aceptando || validando"
+    :busy="aceptando || validando || retarificando"
     @close="emit('close')"
   >
     <div class="dv-detalle">
@@ -936,7 +953,7 @@ async function validarImportes() {
         v-if="puedeValidar"
         class="btn btn-success"
         type="button"
-        :disabled="validando"
+        :disabled="validando || retarificando"
         @click="validarImportes"
       >
         <span
@@ -949,9 +966,25 @@ async function validarImportes() {
       </button>
 
       <button
+        v-if="permisos.tarifica && !esPlus"
         class="btn btn-outline-primary"
         type="button"
-        :disabled="aceptando"
+        :disabled="aceptando || validando || retarificando"
+        @click="retarificar"
+      >
+        <span
+          v-if="retarificando"
+          class="spinner-border spinner-border-sm me-2"
+          aria-hidden="true"
+        ></span>
+        <i v-else class="fa-solid fa-arrows-rotate me-2" aria-hidden="true"></i>
+        {{ retarificando ? "Re-tarificando..." : "Re-tarificar" }}
+      </button>
+
+      <button
+        class="btn btn-outline-primary"
+        type="button"
+        :disabled="aceptando || retarificando"
         @click="abrirComentario"
       >
         <i class="fa-solid fa-comment-dots me-2" aria-hidden="true"></i>
@@ -962,7 +995,7 @@ async function validarImportes() {
         v-if="puedeAceptar"
         class="btn btn-primary d-inline-flex align-items-center gap-2"
         type="button"
-        :disabled="aceptando"
+        :disabled="aceptando || retarificando"
         @click="aceptarServicio"
       >
         <span
@@ -977,7 +1010,7 @@ async function validarImportes() {
       <button
         class="btn btn-outline-secondary"
         type="button"
-        :disabled="aceptando || validando"
+        :disabled="aceptando || validando || retarificando"
         @click="cerrar"
       >
         <i class="fa-solid fa-xmark me-2" aria-hidden="true"></i>
