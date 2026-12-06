@@ -204,6 +204,8 @@ cookie de sesión (`credentials: 'include'`) y `Authorization: Bearer`.
   (`403 CAMBIO_PASSWORD_REQUERIDO` en el resto).
 - La contraseña temporal se guarda solo en memoria para precargar el campo
   actual; nunca en localStorage.
+- La contraseña temporal se genera con 6–8 caracteres alfanuméricos. La nueva
+  contraseña exige mínimo 6 caracteres y el formulario lo indica bajo el campo.
 
 Flujos de contraseña:
 

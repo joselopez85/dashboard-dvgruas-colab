@@ -20,13 +20,16 @@ const showPassword = ref(false);
 const loading = ref(false);
 const error = ref('');
 
+const MIN_PASSWORD_LENGTH = 6;
+const passwordHint = `Mínimo ${MIN_PASSWORD_LENGTH} caracteres.`;
+
 const title = computed(() =>
   state.value === 'invalid' ? 'Enlace no válido' : 'Nueva contraseña',
 );
 
 const canSubmit = computed(
   () =>
-    password.value.length >= 10 &&
+    password.value.length >= MIN_PASSWORD_LENGTH &&
     password.value === repeatPassword.value &&
     !loading.value,
 );
@@ -48,8 +51,8 @@ onMounted(async () => {
 async function onSubmit() {
   error.value = '';
 
-  if (password.value.length < 10) {
-    error.value = 'La contraseña debe tener al menos 10 caracteres.';
+  if (password.value.length < MIN_PASSWORD_LENGTH) {
+    error.value = `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`;
     return;
   }
 
@@ -88,7 +91,7 @@ async function onSubmit() {
     :subtitle="
       state === 'invalid'
         ? 'El enlace de recuperación no es válido o ha caducado.'
-        : 'Elige una contraseña de al menos 10 caracteres.'
+        : `Elige una contraseña de al menos ${MIN_PASSWORD_LENGTH} caracteres.`
     "
   >
     <div v-if="state === 'checking'" class="text-center py-4" role="status">
@@ -134,9 +137,9 @@ async function onSubmit() {
             :type="showPassword ? 'text' : 'password'"
             name="password"
             required
-            minlength="10"
+            :minlength="MIN_PASSWORD_LENGTH"
             autocomplete="new-password"
-            placeholder="Mínimo 10 caracteres"
+            :placeholder="`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`"
           />
           <div
             class="show-hide dv-cursor-pointer"
@@ -149,6 +152,7 @@ async function onSubmit() {
             <span :class="showPassword ? 'hide' : 'show'"></span>
           </div>
         </div>
+        <small class="text-muted d-block mt-1">{{ passwordHint }}</small>
       </div>
 
       <div class="form-group">
@@ -162,7 +166,7 @@ async function onSubmit() {
           :type="showPassword ? 'text' : 'password'"
           name="repeatPassword"
           required
-          minlength="10"
+          :minlength="MIN_PASSWORD_LENGTH"
           autocomplete="new-password"
           placeholder="Repite la contraseña"
         />

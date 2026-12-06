@@ -134,6 +134,9 @@ Login real contra la tabla `usuarios`:
 - `GET /auth/me` confirma `mustChangePassword: false` tras el cambio. La
   contraseña temporal se guarda solo en memoria (`getPendingPassword`) para
   precargar el campo actual; nunca en storage.
+- La contraseña temporal se genera en el backend con 6–8 caracteres
+  alfanuméricos. La nueva contraseña exige mínimo 6 caracteres; el frontend
+  muestra la ayuda bajo el campo.
 
 ## Workers
 

@@ -25,6 +25,9 @@ const loading = ref(false);
 const error = ref('');
 const expired = ref(false);
 
+const MIN_PASSWORD_LENGTH = 6;
+const passwordHint = `Mínimo ${MIN_PASSWORD_LENGTH} caracteres.`;
+
 const mismatch = computed(
   () => repetir.value.length > 0 && nueva.value !== repetir.value,
 );
@@ -32,7 +35,7 @@ const mismatch = computed(
 const canSubmit = computed(
   () =>
     actual.value.length > 0 &&
-    nueva.value.length >= 10 &&
+    nueva.value.length >= MIN_PASSWORD_LENGTH &&
     nueva.value === repetir.value &&
     nueva.value !== actual.value &&
     !loading.value,
@@ -53,8 +56,8 @@ async function onSubmit() {
     return;
   }
 
-  if (nueva.value.length < 10) {
-    error.value = 'La nueva contraseña debe tener al menos 10 caracteres.';
+  if (nueva.value.length < MIN_PASSWORD_LENGTH) {
+    error.value = `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`;
     return;
   }
 
@@ -185,9 +188,9 @@ async function onLogout() {
             :type="showNueva ? 'text' : 'password'"
             name="nueva"
             required
-            minlength="10"
+            :minlength="MIN_PASSWORD_LENGTH"
             autocomplete="new-password"
-            placeholder="Mínimo 10 caracteres"
+            :placeholder="`Mínimo ${MIN_PASSWORD_LENGTH} caracteres`"
           />
           <div
             class="show-hide dv-cursor-pointer"
@@ -200,6 +203,7 @@ async function onLogout() {
             <span :class="showNueva ? 'hide' : 'show'"></span>
           </div>
         </div>
+        <small class="text-muted d-block mt-1">{{ passwordHint }}</small>
       </div>
 
       <div class="form-group">
@@ -214,7 +218,7 @@ async function onLogout() {
             :type="showRepetir ? 'text' : 'password'"
             name="repetir"
             required
-            minlength="10"
+            :minlength="MIN_PASSWORD_LENGTH"
             autocomplete="new-password"
             placeholder="Repite la nueva contraseña"
           />
