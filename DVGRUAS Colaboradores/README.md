@@ -459,6 +459,29 @@ scripts detectan la raíz Git automáticamente.
 - Clave SSH o ssh-agent configurados para `root@187.33.153.13`.
 - Repo en `main` y sin cambios sin commitear.
 
+### Autenticación SSH
+
+No se guardan contraseñas en `.env` ni en el repo. OpenSSH no lee contraseñas
+de variables de entorno. Usa una clave:
+
+```powershell
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh root@187.33.153.13 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+ssh -o BatchMode=yes root@187.33.153.13 "echo SSH_KEY_OK"
+```
+
+El primer comando pide la contraseña del VPS una sola vez. Después debe
+responder `SSH_KEY_OK` sin pedir nada. Los scripts aceptan una clave explícita
+con `-Clave` / `--clave`.
+
+### `npm ci` bloqueado en Windows
+
+Si `npm ci` falla con `EPERM` al borrar `node_modules`, hay un proceso usando
+Vite. Para el servidor de desarrollo (`Ctrl+C`) o despliega sin reinstalar:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" -SinCi -Yes
+```
+
 ### Estructura en el VPS
 
 ```text
@@ -510,12 +533,20 @@ Opciones útiles:
 # Usar el dist/ ya compilado, sin npm ci/build
 powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" -SinBuild -Yes
 
+# Compilar sin reinstalar node_modules (evita EPERM si Vite está abierto)
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" -SinCi -Yes
+
+# Forzar una clave SSH concreta
+powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" -Clave "$env:USERPROFILE\.ssh\id_ed25519" -Yes
+
 # Cambiar servidor, destino o dominio
 powershell -ExecutionPolicy Bypass -File "DVGRUAS Colaboradores\scripts\deploy.ps1" `
   -Servidor root@187.33.153.13 `
   -Destino /var/www/dvgruas-dashboard `
   -Dominio https://dvgruas.cc
 ```
+
+Equivalentes en Linux/macOS: `--sin-build`, `--sin-ci` y `--clave ~/.ssh/id_ed25519`.
 
 ### Rollback
 

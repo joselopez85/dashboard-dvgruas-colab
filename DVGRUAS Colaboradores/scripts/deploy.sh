@@ -9,11 +9,13 @@
 #   scripts/deploy.sh
 #   scripts/deploy.sh --yes
 #   scripts/deploy.sh --sin-build --yes
+#   scripts/deploy.sh --sin-ci --yes
+#   scripts/deploy.sh --clave ~/.ssh/id_ed25519 --yes
 #   scripts/deploy.sh --rollback --yes
 #   scripts/deploy.sh --rollback --release 20261205-153000-a1b2c3d --yes
 #
 # Requisitos: bash, git, node, npm, ssh, scp, tar y curl.
-# La autenticación SSH usa la clave/ssh-agent del usuario. No hay contraseñas.
+# La autenticación SSH usa clave/ssh-agent. No hay contraseñas.
 
 set -euo pipefail
 
@@ -22,12 +24,14 @@ DESTINO="${DESTINO:-/var/www/dvgruas-dashboard}"
 DOMINIO="${DOMINIO:-https://dvgruas.cc}"
 MANTENER="${MANTENER:-3}"
 SIN_BUILD=0
+SIN_CI=0
 YES=0
 ROLLBACK=0
 RELEASE=""
+CLAVE=""
 
 uso() {
-    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -52,8 +56,16 @@ while [ "$#" -gt 0 ]; do
             RELEASE="$2"
             shift 2
             ;;
+        --clave)
+            CLAVE="$2"
+            shift 2
+            ;;
         --sin-build)
             SIN_BUILD=1
+            shift
+            ;;
+        --sin-ci)
+            SIN_CI=1
             shift
             ;;
         --yes|-y)
@@ -78,6 +90,14 @@ done
 DOMINIO="${DOMINIO%/}"
 RAIZ_APP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SELLO="$(date +%Y%m%d-%H%M%S)"
+SSH_ARGS=(-o ConnectTimeout=15)
+SCP_ARGS=(-o ConnectTimeout=15)
+
+if [ -n "$CLAVE" ]; then
+    SSH_ARGS+=(-i "$CLAVE")
+    SCP_ARGS+=(-i "$CLAVE")
+fi
+
 HELPER_LOCAL="$RAIZ_APP/scripts/deploy-remote.sh"
 HELPER_SUBIDA=""
 HELPER_REMOTO="/tmp/dvgruas-deploy-remote-${SELLO}.sh"
@@ -171,7 +191,7 @@ resumen() {
     echo "  Releases:     ${DESTINO}-releases"
     echo
     echo "Rollback:"
-    echo "  scripts/deploy.sh --rollback --yes"
+    echo "  $0 --rollback --yes"
 }
 
 cd "$RAIZ_APP"
@@ -190,6 +210,10 @@ fi
 exigir ssh
 exigir curl
 
+if [ -n "$CLAVE" ] && [ ! -f "$CLAVE" ]; then
+    fallar "no existe la clave SSH indicada: $CLAVE"
+fi
+
 if [ "$ROLLBACK" -eq 1 ]; then
     exigir scp
 
@@ -199,12 +223,16 @@ if [ "$ROLLBACK" -eq 1 ]; then
   Destino:  $DESTINO
   Release:  ${RELEASE:-la anterior}"
 
+    log "comprobando conexión SSH..."
+    ssh "${SSH_ARGS[@]}" "$SERVIDOR" "true" ||
+        fallar "no se pudo conectar al VPS. Revisa la clave SSH o instala la clave pública."
+
     log "subiendo helper remoto..."
-    scp "$HELPER_SUBIDA" "${SERVIDOR}:${HELPER_REMOTO}"
+    scp "${SCP_ARGS[@]}" "$HELPER_SUBIDA" "${SERVIDOR}:${HELPER_REMOTO}"
 
     OBJETIVO="${RELEASE:--}"
     log "ejecutando rollback..."
-    SALIDA="$(ssh "$SERVIDOR" "$(comando_remoto rollback "$OBJETIVO")")"
+    SALIDA="$(ssh "${SSH_ARGS[@]}" "$SERVIDOR" "$(comando_remoto rollback "$OBJETIVO")")"
     printf '%s\n' "$SALIDA"
 
     ACTIVA="$(printf '%s\n' "$SALIDA" | sed -n 's/^ACTIVA=//p' | tail -1)"
@@ -212,7 +240,7 @@ if [ "$ROLLBACK" -eq 1 ]; then
 
     verificar_sitio || fallar "el rollback se ejecutó, pero la verificación pública falló."
 
-    ssh "$SERVIDOR" "rm -f $(printf %q "$HELPER_REMOTO")" >/dev/null 2>&1 || true
+    ssh "${SSH_ARGS[@]}" "$SERVIDOR" "rm -f $(printf %q "$HELPER_REMOTO")" >/dev/null 2>&1 || true
     resumen "" "$ACTIVA" "$ANTERIOR" ""
 
     log "rollback completado."
@@ -249,9 +277,30 @@ COMMIT_LARGO="$(git -C "$RAIZ_REPO" rev-parse HEAD)"
 COMMIT_CORTO="$(git -C "$RAIZ_REPO" rev-parse --short HEAD)"
 COMMIT_TEXTO="$(git -C "$RAIZ_REPO" log -1 --pretty=format:'%h %s')"
 
+NOMBRE_RELEASE="${SELLO}-${COMMIT_CORTO}"
+
+confirmar "DEPLOY" "Se va a publicar el frontend en producción.
+
+  Servidor: $SERVIDOR
+  Dominio:  $DOMINIO
+  Commit:   $COMMIT_TEXTO
+  Release:  $NOMBRE_RELEASE
+  Destino:  $DESTINO"
+
+log "comprobando conexión SSH..."
+ssh "${SSH_ARGS[@]}" "$SERVIDOR" "true" ||
+    fallar "no se pudo conectar al VPS. Instala la clave pública o revisa --clave."
+
 if [ "$SIN_BUILD" -eq 0 ]; then
-    log "npm ci..."
-    npm ci
+    if [ "$SIN_CI" -eq 1 ]; then
+        [ -d node_modules ] || fallar "no existe node_modules. Ejecuta 'npm ci' una vez sin --sin-ci."
+        log "se omite npm ci (--sin-ci)."
+    else
+        log "npm ci..."
+        if ! npm ci; then
+            fallar "npm ci falló. Si node_modules está bloqueado (Vite en Windows), páralo o usa --sin-ci."
+        fi
+    fi
 
     log "npm run build..."
     VITE_API_URL="https://api.dvgruas.cc/api" npm run build
@@ -263,25 +312,15 @@ fi
 grep -q 'id="app"' dist/index.html ||
     fallar 'dist/index.html no contiene id="app".'
 
-NOMBRE_RELEASE="${SELLO}-${COMMIT_CORTO}"
-
-confirmar "DEPLOY" "Se va a publicar el frontend en producción.
-
-  Servidor: $SERVIDOR
-  Dominio:  $DOMINIO
-  Commit:   $COMMIT_TEXTO
-  Release:  $NOMBRE_RELEASE
-  Destino:  $DESTINO"
-
 log "empaquetando dist/..."
 tar -czf "$TAR_LOCAL" -C dist .
 
 log "subiendo helper y paquete..."
-scp "$HELPER_SUBIDA" "${SERVIDOR}:${HELPER_REMOTO}"
-scp "$TAR_LOCAL" "${SERVIDOR}:${TAR_REMOTO}"
+scp "${SCP_ARGS[@]}" "$HELPER_SUBIDA" "${SERVIDOR}:${HELPER_REMOTO}"
+scp "${SCP_ARGS[@]}" "$TAR_LOCAL" "${SERVIDOR}:${TAR_REMOTO}"
 
 log "publicando release $NOMBRE_RELEASE..."
-SALIDA="$(ssh "$SERVIDOR" "bash $(printf %q "$HELPER_REMOTO") deploy $(printf %q "$DESTINO") $(printf %q "$NOMBRE_RELEASE") $(printf %q "$TAR_REMOTO") $(printf %q "$MANTENER")")"
+SALIDA="$(ssh "${SSH_ARGS[@]}" "$SERVIDOR" "bash $(printf %q "$HELPER_REMOTO") deploy $(printf %q "$DESTINO") $(printf %q "$NOMBRE_RELEASE") $(printf %q "$TAR_REMOTO") $(printf %q "$MANTENER")")"
 printf '%s\n' "$SALIDA"
 
 ACTIVA="$(printf '%s\n' "$SALIDA" | sed -n 's/^ACTIVA=//p' | tail -1)"
@@ -292,16 +331,16 @@ log "verificando $DOMINIO..."
 if ! verificar_sitio; then
     log "verificación fallida; restaurando la release anterior..."
 
-    if ! ROLLBACK_SALIDA="$(ssh "$SERVIDOR" "bash $(printf %q "$HELPER_REMOTO") rollback $(printf %q "$DESTINO") -")"; then
+    if ! ROLLBACK_SALIDA="$(ssh "${SSH_ARGS[@]}" "$SERVIDOR" "bash $(printf %q "$HELPER_REMOTO") rollback $(printf %q "$DESTINO") -")"; then
         fallar "la verificación falló y el rollback automático también falló. Revisa /var/www manualmente."
     fi
 
     printf '%s\n' "$ROLLBACK_SALIDA"
-    ssh "$SERVIDOR" "rm -f $(printf %q "$HELPER_REMOTO")" >/dev/null 2>&1 || true
+    ssh "${SSH_ARGS[@]}" "$SERVIDOR" "rm -f $(printf %q "$HELPER_REMOTO")" >/dev/null 2>&1 || true
     fallar "la verificación pública falló. Se restauró la versión anterior."
 fi
 
-ssh "$SERVIDOR" "rm -f $(printf %q "$HELPER_REMOTO")" >/dev/null 2>&1 || true
+ssh "${SSH_ARGS[@]}" "$SERVIDOR" "rm -f $(printf %q "$HELPER_REMOTO")" >/dev/null 2>&1 || true
 resumen "$COMMIT_LARGO" "$ACTIVA" "$ANTERIOR" "$BACKUP"
 
 log "despliegue completado."

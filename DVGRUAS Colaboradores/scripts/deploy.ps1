@@ -7,6 +7,8 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Yes
 #   powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -SinBuild -Yes
+#   powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -SinCi -Yes
+#   powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Clave "$env:USERPROFILE\.ssh\id_ed25519" -Yes
 #   powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Rollback -Yes
 #   powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Rollback -Release 20261205-153000-a1b2c3d -Yes
 #
@@ -19,13 +21,23 @@ param(
     [string]$Destino = "/var/www/dvgruas-dashboard",
     [string]$Dominio = "https://dvgruas.cc",
     [switch]$SinBuild,
+    [switch]$SinCi,
     [switch]$Yes,
     [switch]$Rollback,
     [string]$Release = "",
+    [string]$Clave = "",
     [int]$Mantener = 3
 )
 
 $ErrorActionPreference = "Stop"
+
+$SshArgs = @("-o", "ConnectTimeout=15")
+$ScpArgs = @("-o", "ConnectTimeout=15")
+
+if ($Clave) {
+    $SshArgs += @("-i", $Clave)
+    $ScpArgs += @("-i", $Clave)
+}
 
 $RaizApp = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Dominio = $Dominio.TrimEnd("/")
@@ -109,7 +121,7 @@ function InvocarRemoto([string[]]$argumentos) {
     ) + ($argumentos | ForEach-Object { ComillaShell $_ })
 
     $comando = $partes -join " "
-    $salida = @(& ssh $Servidor $comando 2>&1)
+    $salida = @(& ssh @SshArgs $Servidor $comando 2>&1)
     $codigo = $LASTEXITCODE
 
     $salida | ForEach-Object { Write-Host $_ }
@@ -163,7 +175,7 @@ function VerificarSitio() {
 function LimpiarRemoto() {
     try {
         $comando = "rm -f $(ComillaShell $RutaHelperRemoto) $(ComillaShell $RutaTarRemoto)"
-        & ssh $Servidor $comando | Out-Null
+        & ssh @SshArgs $Servidor $comando | Out-Null
     } catch {
         # La limpieza es best-effort.
     }
@@ -190,7 +202,7 @@ function Resumen(
     Write-Host "  Releases:     $Destino-releases"
     Write-Host ""
     Write-Host "Rollback:"
-    Write-Host "  powershell -ExecutionPolicy Bypass -File scripts/deploy.ps1 -Rollback -Yes"
+    Write-Host "  powershell -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Rollback -Yes"
 }
 
 try {
@@ -215,6 +227,10 @@ try {
     ExigirComando "ssh"
     ExigirComando "curl.exe"
 
+    if ($Clave -and -not (Test-Path -LiteralPath $Clave)) {
+        throw "No existe la clave SSH indicada: $Clave"
+    }
+
     if ($Rollback) {
         ExigirComando "scp"
 
@@ -226,9 +242,15 @@ Se va a revertir el frontend a la release anterior.
   Release:  $(if ($Release) { $Release } else { 'la anterior' })
 "@
 
+        Log "comprobando conexión SSH..."
+        & ssh @SshArgs $Servidor "true"
+        if ($LASTEXITCODE -ne 0) {
+            throw "No se pudo conectar al VPS. Revisa la clave SSH o instala la clave pública."
+        }
+
         Log "subiendo helper remoto..."
         PrepararHelperSubida | Out-Null
-        Ejecutar "scp" @($RutaHelperSubida, "${Servidor}:$RutaHelperRemoto")
+        Ejecutar "scp" ($ScpArgs + @($RutaHelperSubida, "${Servidor}:$RutaHelperRemoto"))
 
         $objetivo = if ($Release) { $Release } else { "-" }
         Log "ejecutando rollback..."
@@ -291,11 +313,50 @@ Se va a revertir el frontend a la release anterior.
         throw "No se pudo leer el commit actual."
     }
 
+    $nombreRelease = "$Sello-$commitCorto"
+
+    Confirmar "DEPLOY" @"
+Se va a publicar el frontend en producción.
+
+  Servidor: $Servidor
+  Dominio:  $Dominio
+  Commit:   $commitTexto
+  Release:  $nombreRelease
+  Destino:  $Destino
+"@
+
+    Log "comprobando conexión SSH..."
+    & ssh @SshArgs $Servidor "true"
+    if ($LASTEXITCODE -ne 0) {
+        throw "No se pudo conectar al VPS. Instala la clave pública o revisa -Clave."
+    }
+
     if (-not $SinBuild) {
         $env:VITE_API_URL = "https://api.dvgruas.cc/api"
 
-        Log "npm ci..."
-        Ejecutar "npm" @("ci")
+        if ($SinCi) {
+            if (-not (Test-Path (Join-Path $RaizApp "node_modules"))) {
+                throw "No existe node_modules. Ejecuta 'npm ci' una vez sin -SinCi."
+            }
+            Log "se omite npm ci (-SinCi)."
+        } else {
+            Log "npm ci..."
+            try {
+                Ejecutar "npm" @("ci")
+            } catch {
+                $detalle = $_.Exception.Message
+
+                if ($detalle -match "EPERM|-4048") {
+                    throw @"
+npm ci no pudo borrar node_modules porque un proceso lo tiene bloqueado.
+Cierra el servidor de desarrollo de Vite (Ctrl+C) o ejecuta:
+  powershell -ExecutionPolicy Bypass -File "$PSCommandPath" -SinCi
+"@
+                }
+
+                throw
+            }
+        }
 
         Log "npm run build..."
         Ejecutar "npm" @("run", "build")
@@ -313,25 +374,13 @@ Se va a revertir el frontend a la release anterior.
         throw 'dist/index.html no contiene id="app".'
     }
 
-    $nombreRelease = "$Sello-$commitCorto"
-
-    Confirmar "DEPLOY" @"
-Se va a publicar el frontend en producción.
-
-  Servidor: $Servidor
-  Dominio:  $Dominio
-  Commit:   $commitTexto
-  Release:  $nombreRelease
-  Destino:  $Destino
-"@
-
     Log "empaquetando dist/..."
     Ejecutar "tar" @("-czf", $TarLocal, "-C", (Join-Path $RaizApp "dist"), ".")
 
     Log "subiendo helper y paquete..."
     PrepararHelperSubida | Out-Null
-    Ejecutar "scp" @($RutaHelperSubida, "${Servidor}:$RutaHelperRemoto")
-    Ejecutar "scp" @($TarLocal, "${Servidor}:$RutaTarRemoto")
+    Ejecutar "scp" ($ScpArgs + @($RutaHelperSubida, "${Servidor}:$RutaHelperRemoto"))
+    Ejecutar "scp" ($ScpArgs + @($TarLocal, "${Servidor}:$RutaTarRemoto"))
 
     Log "publicando release $nombreRelease..."
     $salida = InvocarRemoto @(
