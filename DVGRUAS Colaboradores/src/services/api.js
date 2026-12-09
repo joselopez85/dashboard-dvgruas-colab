@@ -371,6 +371,14 @@ export const serviciosService = {
     });
   },
 
+  /** POST /servicios/aceptar-mes */
+  aceptarMes(mes) {
+    return apiRequest('/servicios/aceptar-mes', {
+      method: 'POST',
+      body: { mes },
+    });
+  },
+
   /** POST /servicios/:id/aceptar */
   aceptar(id) {
     return apiRequest(
@@ -412,6 +420,28 @@ export const serviciosService = {
     const params = new URLSearchParams();
     appendQuery(params, { expediente, plataforma });
     return apiRequest(`/servicios/origen?${params}`);
+  },
+};
+
+export const dashboardService = {
+  /**
+   * GET /dashboard/actividad-mensual?anio=YYYY
+   * Agregado anual de servicios e importes por mes.
+   */
+  actividadMensual(anio) {
+    const params = new URLSearchParams();
+    appendQuery(params, { anio });
+    return apiRequest(`/dashboard/actividad-mensual?${params}`);
+  },
+
+  /**
+   * GET /dashboard/resumen-mes?mes=YYYY-MM
+   * Totales y series diarias del mes para los KPI y la actividad diaria.
+   */
+  resumenMes(mes) {
+    const params = new URLSearchParams();
+    appendQuery(params, { mes });
+    return apiRequest(`/dashboard/resumen-mes?${params}`);
   },
 };
 

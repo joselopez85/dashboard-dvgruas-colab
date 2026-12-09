@@ -1,53 +1,53 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
-import DatepickerInput from '@/components/ui/DatepickerInput.vue';
-import ModalShell from '@/components/ui/ModalShell.vue';
-import { useModalClose } from '@/composables/useModalClose';
-import { alert as swalAlert } from '@/composables/useSwal';
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import DatepickerInput from "@/components/ui/DatepickerInput.vue";
+import ModalShell from "@/components/ui/ModalShell.vue";
+import { useModalClose } from "@/composables/useModalClose";
+import { alert as swalAlert } from "@/composables/useSwal";
 import {
   ahoraDatetimeApi,
   formatoImporte,
   formatearFechaApi,
   generarExpedientePlus,
-} from '@/config/servicios';
-import { config } from '../../../config';
-import { catalogosService } from '@/services/api';
+} from "@/config/servicios";
+import { config } from "../../../config";
+import { catalogosService } from "@/services/api";
 
 const props = defineProps({
   servicio: { type: Object, default: null },
   guardando: { type: Boolean, default: false },
   resultados: { type: Array, default: () => [] },
   usuarios: { type: Array, default: () => [] },
-  usuarioNombre: { type: String, default: '' },
+  usuarioNombre: { type: String, default: "" },
   tarifasDv: { type: Array, default: () => [] },
   tarifasCargando: { type: Boolean, default: false },
-  tarifasError: { type: String, default: '' },
+  tarifasError: { type: String, default: "" },
 });
 
-const emit = defineEmits(['close', 'submit', 'open-usuarios']);
+const emit = defineEmits(["close", "submit", "open-usuarios"]);
 
 const shell = ref(null);
 const cerrarModal = useModalClose(shell, emit);
 const errores = reactive({});
-const mensajeValidacion = ref('');
+const mensajeValidacion = ref("");
 const resultadosLocales = ref([]);
 
 const esEdicion = computed(() => Boolean(props.servicio));
 const configPlus = computed(() => config.servicios?.plus ?? {});
 const tarifaSinCruce = computed(
-  () => configPlus.value.tarifaSinCruce ?? 'PLUS',
+  () => configPlus.value.tarifaSinCruce ?? "PLUS",
 );
 
 /** Fecha de hoy en el formato del datepicker (`dd-mm-yyyy`). */
 function fechaCortaActual() {
-  return formatearFechaApi(ahoraDatetimeApi()).split(' ')[0];
+  return formatearFechaApi(ahoraDatetimeApi()).split(" ")[0];
 }
 
 /** Convierte una fecha de la API al formato corto del datepicker. */
 function fechaCortaDeApi(valor) {
   const texto = formatearFechaApi(valor);
   return /^\d{2}-\d{2}-\d{4}/.test(texto)
-    ? texto.split(' ')[0]
+    ? texto.split(" ")[0]
     : fechaCortaActual();
 }
 
@@ -57,22 +57,22 @@ function observacionesDeServicio(servicio) {
 
   if (Array.isArray(valor)) {
     return valor
-      .map((item) => String(item ?? ''))
-      .join('\n')
+      .map((item) => String(item ?? ""))
+      .join("\n")
       .slice(0, 500);
   }
 
-  return typeof valor === 'string' ? valor.slice(0, 500) : '';
+  return typeof valor === "string" ? valor.slice(0, 500) : "";
 }
 
 const formulario = reactive({
-  expediente: props.servicio?.expediente ?? '',
+  expediente: props.servicio?.expediente ?? "",
   fecha: props.servicio
     ? fechaCortaDeApi(props.servicio.fecha_expediente)
     : fechaCortaActual(),
-  usuario_id: props.servicio?.usuario_id ?? '',
-  tipo_servicio: props.servicio?.tipo_servicio ?? '',
-  tarifa: props.servicio?.tarifa_aplicada || '',
+  usuario_id: props.servicio?.usuario_id ?? "",
+  tipo_servicio: props.servicio?.tipo_servicio ?? "",
+  tarifa: props.servicio?.tarifa_aplicada || "",
   cantidad: Number(props.servicio?.cantidad ?? 1),
   valor_fijo: Number(props.servicio?.valor_fijo ?? 0),
   observaciones: observacionesDeServicio(props.servicio),
@@ -89,8 +89,8 @@ const usuarioActual = computed(() =>
 const idUsuarioInterno = computed(
   () =>
     usuarioActual.value?.idUsInterno ||
-    (esEdicion.value ? props.servicio?.pl_user_id : '') ||
-    '',
+    (esEdicion.value ? props.servicio?.pl_user_id : "") ||
+    "",
 );
 
 const nombreUsuarioVisible = computed(
@@ -98,7 +98,7 @@ const nombreUsuarioVisible = computed(
     props.usuarioNombre ||
     usuarioActual.value?.nombre ||
     formulario.usuario_id ||
-    '',
+    "",
 );
 
 const resultadosOpciones = computed(() => {
@@ -106,9 +106,7 @@ const resultadosOpciones = computed(() => {
   const base = props.resultados.length
     ? props.resultados
     : resultadosLocales.value;
-  const porCodigo = new Map(
-    base.map((fila) => [fila.cod_resultado, fila]),
-  );
+  const porCodigo = new Map(base.map((fila) => [fila.cod_resultado, fila]));
   const vistos = new Set();
   const lista = [];
 
@@ -149,8 +147,8 @@ const tarifasCruzadas = computed(() => {
   return props.tarifasDv
     .filter(
       (fila) =>
-        String(fila.usuario ?? '') === String(idUsuarioInterno.value) &&
-        String(fila.cod_result ?? '') === formulario.tipo_servicio &&
+        String(fila.usuario ?? "") === String(idUsuarioInterno.value) &&
+        String(fila.cod_result ?? "") === formulario.tipo_servicio &&
         fila.activa !== false,
     )
     .filter((fila) => {
@@ -160,7 +158,7 @@ const tarifasCruzadas = computed(() => {
     })
     .map((fila) => ({
       value: fila.cod_tarifa,
-      label: `${fila.cod_tarifa} (${fila.tipo || 'N-A'}) · ${formatoImporte(
+      label: `${fila.cod_tarifa} (${fila.tipo || "N-A"}) · ${formatoImporte(
         fila.valor ?? 0,
       )}`,
       valor: Number(fila.valor ?? 0),
@@ -173,7 +171,7 @@ const tarifasCruzadas = computed(() => {
  */
 const tarifasOpciones = computed(() => {
   const lista = [...tarifasCruzadas.value];
-  const actual = String(formulario.tarifa ?? '').trim();
+  const actual = String(formulario.tarifa ?? "").trim();
 
   if (actual && !lista.some((opcion) => opcion.value === actual)) {
     lista.push({
@@ -203,8 +201,7 @@ const sinCruce = computed(
   () =>
     Boolean(formulario.usuario_id && formulario.tipo_servicio) &&
     tarifasCruzadas.value.length === 0 &&
-    (!formulario.tarifa ||
-      formulario.tarifa === tarifaSinCruce.value),
+    (!formulario.tarifa || formulario.tarifa === tarifaSinCruce.value),
 );
 
 const total = computed(() => {
@@ -218,8 +215,7 @@ const total = computed(() => {
 
 /** `true` si el número tiene como máximo 2 decimales. */
 function dosDecimales(valor) {
-  return Math.abs(Number(valor) * 100 - Math.round(Number(valor) * 100)) <
-    1e-9;
+  return Math.abs(Number(valor) * 100 - Math.round(Number(valor) * 100)) < 1e-9;
 }
 
 /** Selecciona la primera tarifa del cruce o el código de respaldo. */
@@ -243,7 +239,7 @@ watch(
     // No se ejecuta en el montaje ni al cambiar dos veces el mismo valor.
     if (valor[0] === anterior?.[0] && valor[1] === anterior?.[1]) return;
     if (!valor[0] || !valor[1]) {
-      formulario.tarifa = '';
+      formulario.tarifa = "";
       formulario.valor_fijo = 0;
       return;
     }
@@ -282,7 +278,7 @@ function autogenerarExpediente() {
 
 function limpiarErrores() {
   Object.keys(errores).forEach((clave) => delete errores[clave]);
-  mensajeValidacion.value = '';
+  mensajeValidacion.value = "";
 }
 
 const RE_FECHA = /^\d{2}-\d{2}-\d{4}$/;
@@ -293,60 +289,56 @@ const RE_HTML_JS = /<|>|javascript\s*:|vbscript\s*:|on\w+\s*=/i;
 function validar() {
   limpiarErrores();
 
-  if (!String(formulario.expediente ?? '').trim()) {
+  if (!String(formulario.expediente ?? "").trim()) {
     errores.expediente = true;
     mensajeValidacion.value =
-      mensajeValidacion.value || 'El expediente es obligatorio.';
+      mensajeValidacion.value || "El expediente es obligatorio.";
   }
 
-  if (!RE_FECHA.test(String(formulario.fecha ?? '').trim())) {
+  if (!RE_FECHA.test(String(formulario.fecha ?? "").trim())) {
     errores.fecha = true;
     mensajeValidacion.value =
-      mensajeValidacion.value || 'Selecciona una fecha válida.';
+      mensajeValidacion.value || "Selecciona una fecha válida.";
   }
 
   if (!formulario.usuario_id) {
     errores.usuario_id = true;
     mensajeValidacion.value =
-      mensajeValidacion.value || 'Selecciona el usuario.';
+      mensajeValidacion.value || "Selecciona el usuario.";
   }
 
   if (!formulario.tipo_servicio) {
     errores.tipo_servicio = true;
     mensajeValidacion.value =
-      mensajeValidacion.value || 'Selecciona el resultado.';
+      mensajeValidacion.value || "Selecciona el resultado.";
   }
 
   if (!formulario.tarifa) {
     errores.tarifa = true;
     mensajeValidacion.value =
-      mensajeValidacion.value || 'Selecciona la tarifa.';
+      mensajeValidacion.value || "Selecciona la tarifa.";
   }
 
   const cantidad = Number(formulario.cantidad);
 
-  if (
-    !Number.isFinite(cantidad) ||
-    cantidad <= 0 ||
-    !dosDecimales(cantidad)
-  ) {
+  if (!Number.isFinite(cantidad) || cantidad <= 0 || !dosDecimales(cantidad)) {
     errores.cantidad = true;
     mensajeValidacion.value =
       mensajeValidacion.value ||
-      'La cantidad debe ser un número mayor que 0, con máximo 2 decimales.';
+      "La cantidad debe ser un número mayor que 0, con máximo 2 decimales.";
   }
 
   if (!Number.isFinite(Number(formulario.valor_fijo))) {
     errores.valor_fijo = true;
     mensajeValidacion.value =
-      mensajeValidacion.value || 'El valor de la tarifa debe ser numérico.';
+      mensajeValidacion.value || "El valor de la tarifa debe ser numérico.";
   }
 
-  if (RE_HTML_JS.test(String(formulario.observaciones ?? ''))) {
+  if (RE_HTML_JS.test(String(formulario.observaciones ?? ""))) {
     errores.observaciones = true;
     mensajeValidacion.value =
       mensajeValidacion.value ||
-      'Las observaciones no pueden contener HTML ni JavaScript.';
+      "Las observaciones no pueden contener HTML ni JavaScript.";
   }
 
   return Object.keys(errores).length === 0;
@@ -357,31 +349,29 @@ async function enviar() {
 
   if (!validar()) {
     await swalAlert(
-      'warning',
-      'Revisa el formulario',
-      mensajeValidacion.value || 'Hay campos obligatorios sin completar.',
+      "warning",
+      "Revisa el formulario",
+      mensajeValidacion.value || "Hay campos obligatorios sin completar.",
     );
     return;
   }
 
   // El datepicker devuelve `dd-mm-yyyy`; la API espera `yyyy-mm-dd`.
-  const [dia, mes, anio] = formulario.fecha.split('-');
+  const [dia, mes, anio] = formulario.fecha.split("-");
   const fechaApi = `${anio}-${mes}-${dia}`;
   const notasOriginales =
     props.servicio?.notas_servicio &&
-    typeof props.servicio.notas_servicio === 'object' &&
+    typeof props.servicio.notas_servicio === "object" &&
     !Array.isArray(props.servicio.notas_servicio)
       ? props.servicio.notas_servicio
       : {};
   const otrosOriginales =
     props.servicio?.otros_parametros &&
-    typeof props.servicio.otros_parametros === 'object' &&
+    typeof props.servicio.otros_parametros === "object" &&
     !Array.isArray(props.servicio.otros_parametros)
       ? props.servicio.otros_parametros
       : {};
-  const observaciones = String(
-    formulario.observaciones ?? '',
-  ).trim();
+  const observaciones = String(formulario.observaciones ?? "").trim();
 
   const payload = {
     expediente: String(formulario.expediente).trim(),
@@ -405,10 +395,10 @@ async function enviar() {
     payload.mes_expediente = fechaApi.slice(0, 7);
   } else {
     // El alta PLUS genera fecha_finalizado y mes_expediente en el backend.
-    payload.estado_servicio = configPlus.value.estadoDefecto ?? 'CONFR';
+    payload.estado_servicio = configPlus.value.estadoDefecto ?? "CONFR";
   }
 
-  emit('submit', payload);
+  emit("submit", payload);
 }
 
 /** Aplica el usuario elegido en `ServicioUsuarioModal`. */
@@ -471,7 +461,10 @@ onMounted(async () => {
                 aria-label="Generar expediente"
                 @click="autogenerarExpediente"
               >
-                <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                <i
+                  class="fa-solid fa-wand-magic-sparkles"
+                  aria-hidden="true"
+                ></i>
               </button>
             </div>
           </div>
@@ -563,10 +556,7 @@ onMounted(async () => {
             <small v-if="tarifasCargando" class="form-text text-muted">
               Cargando tarifas...
             </small>
-            <small
-              v-else-if="tarifasError"
-              class="form-text text-danger"
-            >
+            <small v-else-if="tarifasError" class="form-text text-danger">
               {{ tarifasError }}
             </small>
             <small v-else-if="sinCruce" class="form-text text-muted">
@@ -579,7 +569,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="col-md-4">
+        <div class="col-md-6">
           <div class="form-group">
             <label class="col-form-label" for="dv-plus-cantidad">
               Cantidad <span class="text-danger" aria-hidden="true">*</span>
@@ -597,7 +587,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="col-md-4">
+        <div class="col-md-6">
           <div class="form-group">
             <label class="col-form-label" for="dv-plus-valor">
               Vr. Tarifa <span class="text-danger" aria-hidden="true">*</span>
@@ -617,7 +607,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div class="col-md-4">
+        <div class="col-md-6">
           <div class="form-group">
             <label class="col-form-label" for="dv-plus-total">Total</label>
             <input
@@ -643,10 +633,7 @@ onMounted(async () => {
               rows="3"
               maxlength="500"
             ></textarea>
-            <small
-              v-if="errores.observaciones"
-              class="form-text text-danger"
-            >
+            <small v-if="errores.observaciones" class="form-text text-danger">
               No se permite HTML ni JavaScript.
             </small>
             <small v-else class="form-text text-muted">
@@ -679,7 +666,7 @@ onMounted(async () => {
           aria-hidden="true"
         ></span>
         <i v-else class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
-        {{ guardando ? 'Guardando...' : 'Guardar' }}
+        {{ guardando ? "Guardando..." : "Guardar" }}
       </button>
     </template>
   </ModalShell>

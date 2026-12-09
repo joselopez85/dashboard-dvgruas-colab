@@ -253,9 +253,9 @@ cargado desde los assets de la plantilla.
   por expediente, id interno, matrícula, rango de fechas, mes, usuario,
   resultado, estado y cliente. Usuario y Resultado usan Select2 con buscador.
   La toolbar incluye una búsqueda rápida con debounce que envía `q`
-  (coincidencias en expediente o matrícula). La columna Cliente lleva una
-  miniatura provisional (`/assets/images/user/user.png`) que se sustituirá por
-  los logos definitivos.
+  (coincidencias en expediente o matrícula). La columna Cliente muestra el
+  icono configurado en `config.iconos_clientes`; si no existe, un círculo con
+  las dos iniciales del cliente.
 - **Columnas**: Expediente, Cliente (`servicios.cliente`), Matrícula, Usuario,
   Resultado, Estado, Fecha, Cantidad (`servicios.cantidad`), Valor fijo, Kms /
   valor (importe y kms), Importe (`valor_servicio_col`) y Tarifa. Tarifa
@@ -342,6 +342,10 @@ cargado desde los assets de la plantilla.
   `puede_aceptar_servicio` y al menos un servicio seleccionado elegible (estado y
   validación). Los no elegibles se omiten y se reportan. Cada aceptación guarda
   `otros_parametros.aceptacion`.
+- **Gestionar**: desplegable con Aceptar seleccionados, Aceptar mes completo,
+  Anular seleccionados y Calcular/tarificar. Aceptar mes completo solo para
+  ADMIN (`config.servicios.aceptacionMasiva.roles`), con el filtro **Mes / año**
+  y `POST /servicios/aceptar-mes`; incluye copias y PLUS y omite ACEPT/ANUL/FACTU.
 - **Detalle**: edición de Cantidad (cada fila, incluida la copia, con su propia
   cantidad y siempre vía `PATCH /servicios/:id`), usuario ejecutor con nombre,
   validación de importes y sección **Importes Kilómetros** cuando el servicio
@@ -397,19 +401,47 @@ El dashboard adapta `dashboard-03.html` de Admiro:
 | Bloque | Componente |
 |---|---|
 | Tarjetas KPI con sparklines | `KpiCards.vue` |
-| Próximos servicios | `UpcomingServicesCard.vue` |
 | Actividad mensual | `ActivityChartCard.vue` |
-| Avisos | `NoticeBoardCard.vue` |
+| Actividad diaria | `ActividadDiariaCard.vue` |
 | Servicios recientes | `RecentServicesTable.vue` |
-| Últimos servicios | `LatestServicesCard.vue` |
+| Servicios por día | `ServiciosPorDiaCard.vue` |
 | Distribución por tipo | `ServiceTypesPieCard.vue` |
-| Tareas pendientes | `TasksCard.vue` |
-| Servicios asignados | `AssignedServicesTable.vue` |
-| Calendario | `CalendarCard.vue` |
 
-Los datos de ejemplo están en `src/data/dashboard.mock.js`. Los gráficos y el
-calendario se inicializan con `useDashboardCharts.js`, que carga las librerías
-de la plantilla solo cuando se monta el dashboard.
+Los datos de ejemplo están en `src/data/dashboard.mock.js`. Los gráficos se
+inicializan con `useDashboardCharts.js`, que carga las librerías de la plantilla
+solo cuando se monta el dashboard. El título visible se elige
+desde `config.panel.titulo` según el rol del usuario autenticado. El KPI
+**Servicios realizados** consulta el mes seleccionado, excluye PLUS y los
+estados de `config.panel.servicios.excluirEstados`, y permite cambiar mes/año
+desde un modal. Los COOR incluyen sus copias según
+`config.panel.servicios.rolesIncluirCopias`. Muestra el total y el promedio
+diario. El KPI
+**Importe generado** usa el mismo periodo y suma `valor_real + valor_kms` para
+ADMIN o `valor_servicio` para el resto, según `config.panel.importes`.
+**Actividad mensual** ocupa la última fila a ancho completo y muestra las
+barras de servicios e importes de un año seleccionable, con los mismos filtros
+de rol y validación; los colores, años hacia atrás y aviso de validación se
+configuran en `config.panel.actividad`. Sus datos se piden solo cuando la card
+entra en pantalla (IntersectionObserver); hasta entonces muestra el placeholder
+«Desliza para cargar la actividad».
+**Actividad diaria** ocupa una fila completa con `col-12` y usa el mismo
+mes/año que los KPI y sus series diarias completas del mes, con etiquetas de
+día cada 2 posiciones. Añade la barra verde **Aceptados**, que cuenta los
+servicios con `otros_parametros.aceptacion` y aplica el mismo alcance por rol.
+El color se configura en `config.panel.actividad.colores.aceptados`.
+**Servicios recientes** muestra los 6 últimos servicios reales, con carga
+diferida al entrar en pantalla y caché de sesión; excluye PLUS y aplica el
+alcance por rol. **Servicios por día** usa el mes/año de los KPI y muestra
+fecha/cantidad de los días con servicios, con scroll de 6 filas.
+**Distribución por tipo** comparte el mes/año de los KPI, cuenta servicios por
+`tipo_servicio` (incluye ANUL, excluye PLUS) y muestra un donut con el top 7
+más "Otros"; los colores y el máximo de segmentos se configuran en
+`config.panel.distribucion`. La leyenda muestra `Código (cantidad)`.
+El Panel usa los endpoints agregados `/dashboard/actividad-mensual` y
+`/dashboard/resumen-mes`, con fallback a `GET /servicios` mientras no existan.
+La configuración del Panel llega en `user.dashboardPanel` dentro de
+`/auth/login` y `/auth/me`; `usePanelConfig` la mezcla con el `config.js` local
+como fallback.
 
 ### Colores
 
@@ -604,5 +636,5 @@ implementado en Vue.
 ## Siguientes pasos
 
 1. Sustituir los datos de `dashboard.mock.js` por llamadas reales.
-2. Sustituir las miniaturas de cliente y los logos provisionales.
+2. Sustituir las miniaturas provisionales y los logos antiguos que queden.
 3. Podar los assets de la plantilla que no se usen.

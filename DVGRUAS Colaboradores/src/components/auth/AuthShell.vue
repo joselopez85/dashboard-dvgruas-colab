@@ -19,7 +19,7 @@ defineProps({
         <div class="dv-login-panel-content">
           <img
             class="dv-login-panel-logo"
-            src="/assets/images/logo/logo1.png"
+            src="/assets/images/logo/logo-dv-light.webp"
             alt="DV Grúas"
           />
           <h1>Asistencia en carretera, más cerca que nunca.</h1>
@@ -37,12 +37,12 @@ defineProps({
               <RouterLink class="logo" to="/login">
                 <img
                   class="img-fluid for-light m-auto dv-login-logo"
-                  src="/assets/images/logo/logo1.png"
+                  src="/assets/images/logo/logo-dv-light.webp"
                   alt="DV Grúas"
                 />
                 <img
                   class="for-dark dv-login-logo"
-                  src="/assets/images/logo/logo-dark.png"
+                  src="/assets/images/logo/logo-dv-black.webp"
                   alt="DV Grúas"
                 />
               </RouterLink>

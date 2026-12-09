@@ -47,14 +47,105 @@ function sparklineOptions(el, series, color) {
   };
 }
 
-function buildGroupBarOptions() {
-  const { activity } = dashboardMock;
+function formatoEjeMoneda(valor, opciones = {}) {
+  const numero = new Intl.NumberFormat('es-ES', {
+    maximumFractionDigits: 0,
+  }).format(Number(valor) || 0);
+
+  return `${numero} ${opciones.moneda ?? '€'}`;
+}
+
+function formatoTooltipServicios(valor) {
+  return new Intl.NumberFormat('es-ES', {
+    useGrouping: true,
+    maximumFractionDigits: 0,
+  }).format(Math.round(Number(valor) || 0));
+}
+
+function formatoTooltipImporte(valor, opciones = {}) {
+  const decimales = Number(opciones.decimales ?? 2);
+  const moneda = opciones.moneda ?? '€';
+
+  return `${new Intl.NumberFormat('es-ES', {
+    useGrouping: true,
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: decimales,
+  }).format(Number(valor) || 0)} ${moneda}`;
+}
+
+function buildGroupBarOptions(
+  activity = dashboardMock.activity,
+  opciones = {},
+) {
+  const mostrarImportes = opciones.mostrarImportes !== false;
+  const mostrarAceptados = opciones.mostrarAceptados === true;
+  const etiquetasDias = opciones.etiquetasDias === true;
+  const colores = opciones.colores ?? {};
+  const colorServicios = colores.servicios ?? BRAND.primary;
+  const colorAceptados = colores.aceptados ?? '#3EB95F';
+  const colorImportes = colores.importes ?? BRAND.accent;
+  const series = [
+    { name: 'Servicios', data: activity.services ?? [] },
+  ];
+
+  if (mostrarAceptados) {
+    series.push({ name: 'Aceptados', data: activity.accepted ?? [] });
+  }
+
+  if (mostrarImportes) {
+    series.push({ name: 'Importes', data: activity.amounts ?? [] });
+  }
+
+  const indiceImportes = series.findIndex(
+    (serie) => serie.name === 'Importes',
+  );
+  const valoresConteo = [
+    ...(Array.isArray(activity.services) ? activity.services : []),
+    ...(mostrarAceptados && Array.isArray(activity.accepted)
+      ? activity.accepted
+      : []),
+  ]
+    .map((valor) => Number(valor))
+    .filter((valor) => Number.isFinite(valor));
+  const maxConteo = Math.max(1, ...valoresConteo);
+  const ejeConteo = {
+    labels: { style: { fontWeight: 500, colors: '#AAA3A0' } },
+  };
+
+  if (mostrarAceptados) {
+    ejeConteo.min = 0;
+    ejeConteo.max = maxConteo;
+  }
+
+  const yaxis = [{ seriesName: 'Servicios', ...ejeConteo }];
+
+  if (mostrarAceptados) {
+    yaxis.push({
+      seriesName: 'Aceptados',
+      show: false,
+      ...ejeConteo,
+    });
+  }
+
+  if (mostrarImportes) {
+    yaxis.push({
+      seriesName: 'Importes',
+      opposite: true,
+      labels: {
+        style: { fontWeight: 500, colors: '#AAA3A0' },
+        formatter: (value) => formatoEjeMoneda(value, opciones),
+      },
+    });
+  }
+
+  const coloresSeries = [colorServicios];
+
+  if (mostrarAceptados) coloresSeries.push(colorAceptados);
+  if (mostrarImportes) coloresSeries.push(colorImportes);
+
   return {
-    series: [
-      { name: 'Servicios', data: activity.services },
-      { name: 'Importes (€)', data: activity.amounts },
-    ],
-    colors: [BRAND.primary, BRAND.accent],
+    series,
+    colors: coloresSeries,
     chart: {
       type: 'bar',
       height: 325,
@@ -71,34 +162,56 @@ function buildGroupBarOptions() {
       position: 'back',
     },
     dataLabels: { enabled: false },
-    tooltip: { enabled: true },
+    tooltip: {
+      enabled: true,
+      y: {
+        formatter(valor, contexto) {
+          if (indiceImportes >= 0 && contexto?.seriesIndex === indiceImportes) {
+            return formatoTooltipImporte(valor, opciones);
+          }
+
+          return formatoTooltipServicios(valor);
+        },
+      },
+    },
     xaxis: {
-      categories: activity.months,
-      labels: { style: { fontWeight: 500, colors: '#AAA3A0' } },
+      categories: activity.months ?? dashboardMock.activity.months,
+      labels: {
+        style: {
+          fontWeight: 500,
+          colors: '#AAA3A0',
+          ...(etiquetasDias ? { fontSize: '10px' } : {}),
+        },
+        ...(etiquetasDias
+          ? {
+              formatter: (valor) => {
+                const dia = Number(valor);
+                const ultimo = activity.months?.length ?? 0;
+
+                if (!Number.isFinite(dia)) return valor;
+                if (dia === 1 || dia % 2 === 1 || dia === ultimo) {
+                  return String(dia);
+                }
+
+                return '';
+              },
+            }
+          : {}),
+      },
       axisBorder: { show: false },
       axisTicks: { show: false },
     },
-    yaxis: [
-      {
-        seriesName: 'Servicios',
-        labels: { style: { fontWeight: 500, colors: '#AAA3A0' } },
-      },
-      {
-        seriesName: 'Importes (€)',
-        opposite: true,
-        labels: {
-          style: { fontWeight: 500, colors: '#AAA3A0' },
-          formatter: (value) => `${Math.round(value)} €`,
-        },
-      },
-    ],
+    yaxis,
     legend: { show: false },
   };
 }
 
 export function useDashboardCharts() {
   const instances = [];
+  const kpiCharts = new Map();
   let donut = null;
+  let actividadChart = null;
+  let actividadDiariaChart = null;
   let initialized = false;
   let cancelled = false;
 
@@ -111,6 +224,9 @@ export function useDashboardCharts() {
       }
     });
     instances.length = 0;
+    kpiCharts.clear();
+    actividadChart = null;
+    actividadDiariaChart = null;
 
     if (donut?.el) {
       donut.el.innerHTML = '';
@@ -122,7 +238,119 @@ export function useDashboardCharts() {
     initialized = false;
   }
 
-  async function init() {
+  function renderActividad(
+    activity = dashboardMock.activity,
+    opciones = {},
+  ) {
+    if (typeof window.ApexCharts !== 'function') return;
+
+    const barEl = document.querySelector('#groupBarChart');
+    if (!barEl) return;
+
+    const options = buildGroupBarOptions(activity, opciones);
+
+    if (actividadChart) {
+      try {
+        actividadChart.updateSeries(options.series, true);
+        return;
+      } catch {
+        // Si el número de series cambia, se recrea el gráfico.
+        try {
+          actividadChart.destroy();
+        } catch {
+          /* ya destruido */
+        }
+
+        const indice = instances.indexOf(actividadChart);
+        if (indice >= 0) instances.splice(indice, 1);
+        actividadChart = null;
+      }
+    }
+
+    const chart = new window.ApexCharts(barEl, options);
+    chart.render();
+    instances.push(chart);
+    actividadChart = chart;
+  }
+
+  function renderActividadDiaria(
+    activity = { months: [], services: [], amounts: [] },
+    opciones = {},
+  ) {
+    if (typeof window.ApexCharts !== 'function') return;
+
+    const barEl = document.querySelector('#dailyBarChart');
+    if (!barEl) return;
+
+    const options = buildGroupBarOptions(activity, opciones);
+
+    if (actividadDiariaChart) {
+      try {
+        actividadDiariaChart.updateOptions(
+          { xaxis: options.xaxis, yaxis: options.yaxis },
+          false,
+          false,
+        );
+        actividadDiariaChart.updateSeries(options.series, true);
+        return;
+      } catch {
+        try {
+          actividadDiariaChart.destroy();
+        } catch {
+          /* ya destruido */
+        }
+
+        const indice = instances.indexOf(actividadDiariaChart);
+        if (indice >= 0) instances.splice(indice, 1);
+        actividadDiariaChart = null;
+      }
+    }
+
+    const chart = new window.ApexCharts(barEl, options);
+    chart.render();
+    instances.push(chart);
+    actividadDiariaChart = chart;
+  }
+
+  function renderDistribucion(segmentos = []) {
+    const pieEl = document.querySelector('#pie-chart');
+    if (!pieEl) {
+      if (donut?.el) donut.el.innerHTML = '';
+      donut = null;
+      return;
+    }
+
+    const datos = (Array.isArray(segmentos) ? segmentos : [])
+      .filter((segmento) => Number(segmento?.value) > 0)
+      .map((segmento) => ({
+        label: segmento.label,
+        value: Number(segmento.value),
+        color: segmento.color,
+      }));
+
+    if (datos.length === 0) {
+      if (donut?.el) donut.el.innerHTML = '';
+      donut = null;
+      return;
+    }
+
+    if (!window.Morris?.Donut) return;
+
+    if (donut?.setData) {
+      donut.setData(datos);
+      return;
+    }
+
+    if (donut?.el) donut.el.innerHTML = '';
+
+    donut = window.Morris.Donut({
+      element: 'pie-chart',
+      data: datos,
+      colors: datos.map((item) => item.color),
+    });
+  }
+
+  async function init(opciones = {}) {
     if (initialized) return;
     await loadScripts(CHART_SCRIPTS);
     await nextTick();
@@ -138,7 +366,11 @@ export function useDashboardCharts() {
     initialized = true;
 
     // Tarjetas KPI con sparklines
-    dashboardMock.kpis.forEach((kpi) => {
+    const kpis = Array.isArray(opciones.kpis)
+      ? opciones.kpis
+      : dashboardMock.kpis;
+
+    kpis.forEach((kpi) => {
       const el = document.getElementById(kpi.chartId);
       if (!el) return;
       const options = sparklineOptions(el, kpi.series, kpi.color);
@@ -146,42 +378,26 @@ export function useDashboardCharts() {
       const chart = new window.ApexCharts(el, options);
       chart.render();
       instances.push(chart);
+      kpiCharts.set(kpi.id, chart);
     });
 
     // Gráfico de barras: actividad mensual
-    const barEl = document.querySelector('#groupBarChart');
-    if (barEl) {
-      const chart = new window.ApexCharts(barEl, buildGroupBarOptions());
-      chart.render();
-      instances.push(chart);
-    }
+    renderActividad(
+      opciones.actividad ?? dashboardMock.activity,
+      opciones.actividadOpciones ?? {},
+    );
+
+    renderActividadDiaria(
+      opciones.actividadDiaria ?? {
+        months: [],
+        services: [],
+        amounts: [],
+      },
+      opciones.actividadDiariaOpciones ?? {},
+    );
 
     // Donut: distribución por tipo de servicio
-    const pieEl = document.querySelector('#pie-chart');
-    if (pieEl && window.Morris?.Donut) {
-      const colors = [
-        BRAND.primary,
-        BRAND.accent,
-        '#3EB95F',
-        '#02A2B9',
-        '#E74B2B',
-      ];
-      donut = window.Morris.Donut({
-        element: 'pie-chart',
-        data: dashboardMock.serviceTypes,
-        colors,
-      });
-
-      const legend = document.querySelector('#legend');
-      if (legend) {
-        legend.innerHTML = '';
-        dashboardMock.serviceTypes.forEach((item, index) => {
-          const row = document.createElement('span');
-          row.innerHTML = `<i style="background-color:${colors[index % colors.length]}">&nbsp;</i>${item.label}`;
-          legend.appendChild(row);
-        });
-      }
-    }
+    renderDistribucion(opciones.distribucion ?? []);
 
     // Calendario (datepicker de la plantilla)
     const $ = window.jQuery;
@@ -206,5 +422,24 @@ export function useDashboardCharts() {
     destroy();
   });
 
-  return { init, destroy };
+  /** Actualiza la serie de un KPI sin recrear el gráfico. */
+  function actualizarKpi(id, series) {
+    const chart = kpiCharts.get(id);
+    if (!chart || !Array.isArray(series)) return;
+
+    try {
+      chart.updateSeries([{ name: 'Datos', data: series }], false);
+    } catch {
+      /* el gráfico aún no está listo */
+    }
+  }
+
+  return {
+    init,
+    destroy,
+    actualizarKpi,
+    actualizarActividad: renderActividad,
+    actualizarActividadDiaria: renderActividadDiaria,
+    actualizarDistribucion: renderDistribucion,
+  };
 }

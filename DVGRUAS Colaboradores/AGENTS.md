@@ -66,6 +66,12 @@ No hay tests ni linter configurados. Verifica siempre con `npm run build`.
 14. Los selects con búsqueda usan `src/components/ui/Select2Input.vue`. Select2
     carga su JS bajo demanda y su CSS se enlaza en `index.html`; el desplegable
     se monta en `<body>` con `z-index` por encima de los modales.
+15. Todos los campos de formulario usan los estilos de la plantilla Admiro:
+    `radio-checkbox-control.html` para checkboxes, radios y switches;
+    `form-control`/`form-select` para inputs y selects; `Select2Input.vue` y
+    `DatepickerInput.vue`/`DateTimeInput.vue` para los campos con esos
+    componentes. No usar controles nativos o genéricos. Los overrides van en
+    `theme.css`, nunca en `public/assets/`.
 
 ## Estructura
 
@@ -176,8 +182,9 @@ Login real contra la tabla `usuarios`:
   `notas_servicio.servicioDuplicado === true`. La toolbar tiene el interruptor
   **Mostrar copias** y la tabla pinta la etiqueta **COPIA** en el Expediente.
   Cualquier acción usa el `id`/`id_servicio` de la fila (la copia incluida).
-- Columnas: Expediente, Cliente (`servicios.cliente`, con miniatura provisional
-  `/assets/images/user/user.png`), Matrícula, Usuario (`usuario_id`), Resultado,
+- Columnas: Expediente, Cliente (`servicios.cliente`, con icono de
+  `config.iconos_clientes` y fallback circular de iniciales), Matrícula,
+  Usuario (`usuario_id`), Resultado,
   Estado, Fecha, Cantidad (`servicios.cantidad`), Valor fijo, Kms / valor,
   Importe (`valor_servicio_col`, oculto si
   `user.options.ver_valor_servicio === false`), Tarifa y Detalles. Tarifa
@@ -198,7 +205,9 @@ Login real contra la tabla `usuarios`:
   muestran con su valor real aunque la tarifa del servicio los oculte. Solo
   afecta al detalle; la tabla mantiene sus `─`.
 - El texto de cada fila se colorea con `servicio_estados.opciones.color`; si
-  falta el estado o el color, usa `var(--dv-primary)`.
+  falta el estado o el color, usa `var(--dv-primary)`. La columna **Estado**
+  usa el badge `.dv-status` con el mismo patrón que Servicios recientes:
+  `estiloBadgeEstado()` aplica el color del catálogo y su fondo al 14 %.
 - Las filas con `otros_parametros.validacion` se pintan con
   `var(--dv-validated-bg)` (`#e5fcf6`); la selección mantiene su color. El guiño
   anima solo el `box-shadow`, por lo que al terminar vuelve al fondo que ya
@@ -244,6 +253,10 @@ Login real contra la tabla `usuarios`:
   (estado aceptable y validación si aplica). Los servicios no elegibles se
   omiten y se reportan tras el lote. Cada aceptación queda registrada en
   `otros_parametros.aceptacion`.
+- **Gestionar**: desplegable que agrupa Aceptar seleccionados, Aceptar mes
+  completo, Anular seleccionados y Calcular/tarificar. Aceptar mes completo
+  solo se muestra a los roles de `config.servicios.aceptacionMasiva.roles`
+  (ADMIN), usa el filtro **Mes / año** y llama a `POST /servicios/aceptar-mes`.
 - **Detalle**: usuario ejecutor con nombre, edición de cantidad (cada fila,
   incluida la copia, con su propia `cantidad`; siempre `PATCH /servicios/:id`),
   sección **Importes Kilómetros** visible cuando existe
@@ -354,7 +367,45 @@ Login real contra la tabla `usuarios`:
 a servicios, clientes e importes de DV Grúas en
 `src/data/dashboard.mock.js`. Los gráficos usan ApexCharts + Morris y el
 calendario usa el datepicker de la plantilla, inicializados en
-`src/composables/useDashboardCharts.js`.
+`src/composables/useDashboardCharts.js`. El título visible del panel sale de
+`config.panel.titulo` según `user.role`; si el rol no existe usa `DEFAULT`.
+El KPI **Servicios realizados** consulta `GET /servicios` por `mes`, pagina de
+200 en 200 y excluye PLUS, copias y los estados de
+`config.panel.servicios.excluirEstados`. `config.panel.servicios.adminVeTodos`
+decide si ADMIN cuenta todos los servicios y `rolesIncluirCopias` permite que
+COOR cuente sus copias de coordinador. La sparkline usa el conteo diario y
+el botón de calendario permite cambiar mes/año. El segundo dato de la card es el
+promedio diario: total entre los días transcurridos del mes actual o entre todos
+los días si el mes ya terminó. El KPI **Importe generado** comparte el periodo y
+suma campos de `config.panel.importes.camposPorRol` (ADMIN: `valor_real` +
+`valor_kms`; resto: `valor_servicio`). Aplica `rolesExcluirPlusCopias`,
+`excluirEstados`, `moneda`, `decimales` y la validación para los roles de
+`rolesNecesitanValidacionParaVerImporte`. La card **Actividad mensual** consulta
+el año completo, muestra barras de servicios e importes, permite cambiar de año
+y usa `config.panel.actividad` para colores, años disponibles y aviso de
+validación. **Actividad diaria** usa el mismo mes/año que los KPI, sus series
+diarias completas del mes y el mismo modal de periodo; las etiquetas del eje X
+se muestran cada 2 días. **Servicios recientes** muestra los 6 últimos servicios
+reales al hacer scroll hasta la card (IntersectionObserver + caché de sesión):
+ADMIN todos, COOR propios y copias, resto solo los suyos; excluye PLUS.
+**Servicios por día** reutiliza la serie diaria de los KPI y muestra una tabla
+Fecha/Cantidad solo con días de servicio, orden descendente y scroll.
+**Distribución por tipo** usa `resumen-mes.porTipo`, comparte el modal de
+periodo y pinta un donut Morris con el top 7 más «Otros»; incluye ANUL, excluye
+PLUS y respeta el alcance por rol. La paleta y el máximo de segmentos salen de
+`config.panel.distribucion`. La leyenda muestra `Código (cantidad)`.
+La card **Avisos** ya no se muestra.
+La card **Actividad mensual** ocupa la última fila (`col-12`) y carga sus datos
+solo al entrar en pantalla con `IntersectionObserver`; antes muestra el
+placeholder «Desliza para cargar la actividad». **Actividad diaria** también
+ocupa una fila completa (`col-12`) y añade la barra verde **Aceptados**, que
+cuenta los servicios con `otros_parametros.aceptacion` con el mismo alcance por
+rol y color `config.panel.actividad.colores.aceptados`.
+El Panel usa los agregados
+`GET /dashboard/actividad-mensual` y `GET /dashboard/resumen-mes`; si aún no
+existen (404), cae al cálculo anterior con `GET /servicios`.
+La configuración del Panel llega en `user.dashboardPanel` desde `POST /auth/login`
+y `GET /auth/me`; `usePanelConfig` la mezcla con `config.panel` como fallback.
 
 Si se añade/elimina un gráfico, actualiza también `destroy()` para evitar
 instancias huérfanas al navegar.

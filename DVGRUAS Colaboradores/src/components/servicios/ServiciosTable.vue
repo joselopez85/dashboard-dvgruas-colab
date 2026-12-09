@@ -1,17 +1,20 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import ClickTooltip from "@/components/ui/ClickTooltip.vue";
 import { config } from "../../../config";
 import {
-  AVATAR_CLIENTE,
   TAMANOS_PAGINA,
   claveServicio,
   colorEstado,
+  colorInicialesCliente,
   esCopiaCoordinador,
   esServicioPlus,
+  estiloBadgeEstado,
   formatoImporte,
   formatearFechaApi,
+  iconoCliente,
   importeValidado,
+  inicialesCliente,
   kmsOperarioInfo,
   nombreUsuario,
   ocultaColumnaTarifa,
@@ -45,6 +48,26 @@ const emit = defineEmits([
   "recuperar",
   "detalle",
 ]);
+
+// Si un archivo configurado falta o falla, se usa el círculo de iniciales.
+const iconosClienteFallidos = ref(new Set());
+
+function iconoClienteFila(fila) {
+  const src = iconoCliente(fila?.cliente);
+  return src && !iconosClienteFallidos.value.has(src) ? src : '';
+}
+
+function marcarIconoClienteFallido(src) {
+  if (!src || iconosClienteFallidos.value.has(src)) return;
+
+  const fallidos = new Set(iconosClienteFallidos.value);
+  fallidos.add(src);
+  iconosClienteFallidos.value = fallidos;
+}
+
+function estiloInicialesCliente(fila) {
+  return colorInicialesCliente(fila?.cliente);
+}
 
 const totalColumnas = computed(
   () => 13 + (props.permisos.verImporte ? 1 : 0),
@@ -94,6 +117,16 @@ const seleccionParcial = computed(
 
 function idDe(fila) {
   return claveServicio(fila);
+}
+
+/** Id único para asociar el checkbox del theme con su label. */
+function idCheckbox(fila, indice) {
+  const base = String(idDe(fila) || indice + 1).replace(
+    /[^a-zA-Z0-9_-]/g,
+    "",
+  );
+
+  return `dv-check-servicio-${base || indice + 1}`;
 }
 
 function toggleTodos(event) {
@@ -237,16 +270,26 @@ function importeColumna(fila) {
       <table class="table table-hover align-middle dv-servicios-table">
         <thead>
           <tr>
-            <th class="dv-servicios-check">
-              <input
-                class="form-check-input"
-                type="checkbox"
-                :checked="todosSeleccionados"
-                :indeterminate="seleccionParcial"
-                :disabled="filas.length === 0 || loading"
-                aria-label="Seleccionar todos los servicios de la página"
-                @change="toggleTodos"
-              />
+            <th class="dv-servicios-check custom-checkbox">
+              <div class="form-check checkbox checkbox-primary mb-0">
+                <input
+                  id="dv-check-todos-servicios"
+                  class="form-check-input primary"
+                  type="checkbox"
+                  :checked="todosSeleccionados"
+                  :indeterminate="seleccionParcial"
+                  :disabled="filas.length === 0 || loading"
+                  @change="toggleTodos"
+                />
+                <label
+                  class="form-check-label"
+                  for="dv-check-todos-servicios"
+                >
+                  <span class="visually-hidden">
+                    Seleccionar todos los servicios de la página
+                  </span>
+                </label>
+              </div>
             </th>
             <th>Expediente</th>
             <th>Cliente</th>
@@ -266,7 +309,7 @@ function importeColumna(fila) {
 
         <tbody>
           <tr
-            v-for="fila in filas"
+            v-for="(fila, indice) in filas"
             :key="idDe(fila)"
             :class="{
               'is-selected': seleccion.includes(idDe(fila)),
@@ -279,15 +322,25 @@ function importeColumna(fila) {
             @keydown.enter.self.prevent="toggleFila(fila)"
             @keydown.space.self.prevent="toggleFila(fila)"
           >
-            <td class="dv-servicios-check">
-              <input
-                class="form-check-input"
-                type="checkbox"
-                :checked="seleccion.includes(idDe(fila))"
-                :aria-label="`Seleccionar ${fila.expediente}`"
-                @click.stop
-                @change="toggleFila(fila)"
-              />
+            <td class="dv-servicios-check custom-checkbox">
+              <div class="form-check checkbox checkbox-primary mb-0">
+                <input
+                  :id="idCheckbox(fila, indice)"
+                  class="form-check-input primary"
+                  type="checkbox"
+                  :checked="seleccion.includes(idDe(fila))"
+                  @click.stop
+                  @change="toggleFila(fila)"
+                />
+                <label
+                  class="form-check-label"
+                  :for="idCheckbox(fila, indice)"
+                >
+                  <span class="visually-hidden">
+                    Seleccionar {{ fila.expediente }}
+                  </span>
+                </label>
+              </div>
             </td>
 
             <td>
@@ -307,13 +360,23 @@ function importeColumna(fila) {
             <td>
               <div class="d-flex align-items-center gap-2">
                 <img
+                  v-if="iconoClienteFila(fila)"
                   class="dv-servicios-avatar"
-                  :src="AVATAR_CLIENTE"
+                  :src="iconoClienteFila(fila)"
                   alt=""
                   width="32"
                   height="32"
                   loading="lazy"
+                  @error="marcarIconoClienteFallido(iconoClienteFila(fila))"
                 />
+                <div
+                  v-else
+                  class="dv-servicios-avatar dv-servicios-avatar--iniciales"
+                  :style="estiloInicialesCliente(fila)"
+                  aria-hidden="true"
+                >
+                  {{ inicialesCliente(fila.cliente) }}
+                </div>
                 <ClickTooltip :content="fila.cliente || ''">
                   <span class="f-w-600 dv-cell-truncate">
                     {{ truncarTexto(fila.cliente || "—", 15) }}
@@ -335,13 +398,23 @@ function importeColumna(fila) {
             </td>
 
             <td>
-              {{
-                etiqueta(
-                  etiquetas.estados,
-                  fila.estado_servicio,
-                  "-Sin estado-",
-                )
-              }}
+              <span
+                class="dv-status"
+                :style="
+                  estiloBadgeEstado(
+                    etiquetas.coloresEstados,
+                    fila.estado_servicio,
+                  )
+                "
+              >
+                {{
+                  etiqueta(
+                    etiquetas.estados,
+                    fila.estado_servicio,
+                    "-Sin estado-",
+                  )
+                }}
+              </span>
             </td>
 
             <td :title="formatearFechaApi(fila.fecha_expediente)">

@@ -1,50 +1,229 @@
 <script setup>
-import { onBeforeUnmount, onMounted } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import PageTitle from '@/components/ui/PageTitle.vue';
 import KpiCards from '@/components/dashboard/KpiCards.vue';
-import UpcomingServicesCard from '@/components/dashboard/UpcomingServicesCard.vue';
+import ServiciosMesModal from '@/components/dashboard/ServiciosMesModal.vue';
 import ActivityChartCard from '@/components/dashboard/ActivityChartCard.vue';
-import NoticeBoardCard from '@/components/dashboard/NoticeBoardCard.vue';
+import ActividadDiariaCard from '@/components/dashboard/ActividadDiariaCard.vue';
+import ActividadAnioModal from '@/components/dashboard/ActividadAnioModal.vue';
 import RecentServicesTable from '@/components/dashboard/RecentServicesTable.vue';
-import LatestServicesCard from '@/components/dashboard/LatestServicesCard.vue';
+import ServiciosPorDiaCard from '@/components/dashboard/ServiciosPorDiaCard.vue';
 import ServiceTypesPieCard from '@/components/dashboard/ServiceTypesPieCard.vue';
-import TasksCard from '@/components/dashboard/TasksCard.vue';
-import AssignedServicesTable from '@/components/dashboard/AssignedServicesTable.vue';
-import CalendarCard from '@/components/dashboard/CalendarCard.vue';
 import { dashboardMock } from '@/data/dashboard.mock';
 import { useDashboardCharts } from '@/composables/useDashboardCharts';
+import { useDashboardServiciosKpi } from '@/composables/useDashboardServiciosKpi';
+import { useDashboardActividadAnual } from '@/composables/useDashboardActividadAnual';
+import { useAuth } from '@/stores/auth';
+import { usePanelConfig } from '@/stores/panelConfig';
 
 const { page } = dashboardMock;
-const { init, destroy } = useDashboardCharts();
+const { user } = useAuth();
+const { panel: panelConfig } = usePanelConfig();
+const {
+  periodo,
+  kpi: kpiServicios,
+  kpiImporte,
+  diasMes,
+  seriesDiariasServicios,
+  seriesDiariasAceptados,
+  seriesDiariasImportes,
+  distribucionGrafico,
+  cargando: cargandoKpis,
+  error: errorKpis,
+  cargar: cargarServiciosKpi,
+  cambiarPeriodo,
+} = useDashboardServiciosKpi();
+const {
+  anio: anioActividad,
+  actividad,
+  opcionesActividad,
+  cargando: cargandoActividad,
+  error: errorActividad,
+  cargar: cargarActividad,
+  cambiarAnio,
+} = useDashboardActividadAnual();
+const {
+  init,
+  actualizarKpi,
+  actualizarActividad,
+  actualizarActividadDiaria,
+  actualizarDistribucion,
+} = useDashboardCharts();
+const periodoModalAbierto = ref(false);
+const anioModalAbierto = ref(false);
+const actividadSolicitada = ref(false);
 
-onMounted(() => {
-  init().catch((error) => {
-    console.error('[DV Dashboard] Error al inicializar los gráficos:', error);
-  });
+const kpis = computed(() => [
+  kpiServicios.value,
+  kpiImporte.value,
+]);
+
+/** Datos diarios del mismo mes/año que los KPI. */
+const actividadDiaria = computed(() => {
+  const servicios = Array.isArray(seriesDiariasServicios.value)
+    ? seriesDiariasServicios.value
+    : [];
+  const aceptados = Array.isArray(seriesDiariasAceptados.value)
+    ? seriesDiariasAceptados.value
+    : [];
+  const importes = Array.isArray(seriesDiariasImportes.value)
+    ? seriesDiariasImportes.value
+    : [];
+  const dias = Math.max(Number(diasMes.value) || 0, 1);
+
+  return {
+    months: Array.from({ length: dias }, (_, indice) => String(indice + 1)),
+    services: servicios,
+    accepted: aceptados,
+    amounts: importes,
+  };
 });
 
-onBeforeUnmount(destroy);
+const opcionesActividadDiaria = computed(() => ({
+  ...opcionesActividad.value,
+  etiquetasDias: true,
+  mostrarAceptados: true,
+}));
+
+/** Título visible del panel según el rol de la sesión. */
+const tituloPanel = computed(() => {
+  const rol = String(user.value?.role ?? '').trim().toUpperCase();
+  const titulos = panelConfig.value.titulo ?? {};
+
+  return titulos[rol] || titulos.DEFAULT || page.title;
+});
+
+async function aplicarPeriodo(mes) {
+  periodoModalAbierto.value = false;
+  await cambiarPeriodo(mes);
+  await nextTick();
+  actualizarActividadDiaria(
+    actividadDiaria.value,
+    opcionesActividadDiaria.value,
+  );
+  actualizarDistribucion(distribucionGrafico.value);
+}
+
+async function aplicarAnio(valorAnio) {
+  anioModalAbierto.value = false;
+  await cambiarAnio(valorAnio);
+  await nextTick();
+  actualizarActividad(actividad.value, opcionesActividad.value);
+}
+
+/** Carga la actividad mensual solo la primera vez que la card es visible. */
+async function cargarActividadVisible() {
+  if (actividadSolicitada.value) return;
+
+  actividadSolicitada.value = true;
+  await cargarActividad();
+  await nextTick();
+  actualizarActividad(actividad.value, opcionesActividad.value);
+}
+
+watch(
+  () => kpiServicios.value.series,
+  (series) => actualizarKpi('services', series),
+);
+
+watch(
+  () => kpiImporte.value.series,
+  (series) => actualizarKpi('amount', series),
+);
+
+onMounted(async () => {
+  await init({
+    kpis: kpis.value,
+    actividad: actividad.value,
+    actividadOpciones: opcionesActividad.value,
+    actividadDiaria: actividadDiaria.value,
+    actividadDiariaOpciones: opcionesActividadDiaria.value,
+    distribucion: distribucionGrafico.value,
+  }).catch((error) => {
+    console.error('[DV Dashboard] Error al inicializar los gráficos:', error);
+  });
+
+  await cargarServiciosKpi();
+  await nextTick();
+  actualizarKpi('services', kpiServicios.value.series);
+  actualizarKpi('amount', kpiImporte.value.series);
+  actualizarActividad(actividad.value, opcionesActividad.value);
+  actualizarActividadDiaria(
+    actividadDiaria.value,
+    opcionesActividadDiaria.value,
+  );
+  actualizarDistribucion(distribucionGrafico.value);
+});
 </script>
 
 <template>
   <PageTitle
-    :title="page.title"
+    :title="tituloPanel"
     :subtitle="page.subtitle"
     :breadcrumb="page.breadcrumb"
   />
 
   <div class="container-fluid dashboard-3">
     <div class="row">
-      <KpiCards />
-      <UpcomingServicesCard />
-      <ActivityChartCard />
-      <NoticeBoardCard />
+      <KpiCards
+        :kpis="kpis"
+        :cargando-kpis="cargandoKpis"
+        :error-kpis="errorKpis"
+        @cambiar-periodo="periodoModalAbierto = true"
+      />
+    </div>
+
+    <div class="row">
+      <ActividadDiariaCard
+        :periodo="periodo"
+        :opciones="opcionesActividadDiaria"
+        :cargando="cargandoKpis"
+        :error="errorKpis"
+        @cambiar-periodo="periodoModalAbierto = true"
+      />
+    </div>
+
+    <div class="row">
       <RecentServicesTable />
-      <LatestServicesCard />
-      <ServiceTypesPieCard />
-      <TasksCard />
-      <AssignedServicesTable />
-      <CalendarCard />
+      <ServiciosPorDiaCard
+        :periodo="periodo"
+        :cantidades="seriesDiariasServicios"
+        :cargando="cargandoKpis"
+        :error="errorKpis"
+        @cambiar-periodo="periodoModalAbierto = true"
+      />
+      <ServiceTypesPieCard
+        :periodo="periodo"
+        :segmentos="distribucionGrafico"
+        :cargando="cargandoKpis"
+        :error="errorKpis"
+        @cambiar-periodo="periodoModalAbierto = true"
+      />
+    </div>
+
+    <div class="row">
+      <ActivityChartCard
+        :anio="anioActividad"
+        :opciones="opcionesActividad"
+        :cargando="cargandoActividad"
+        :error="errorActividad"
+        @cambiar-anio="anioModalAbierto = true"
+        @visible="cargarActividadVisible"
+      />
     </div>
   </div>
+
+  <ServiciosMesModal
+    v-if="periodoModalAbierto"
+    :periodo="periodo"
+    @close="periodoModalAbierto = false"
+    @apply="aplicarPeriodo"
+  />
+
+  <ActividadAnioModal
+    v-if="anioModalAbierto"
+    :anio="anioActividad"
+    @close="anioModalAbierto = false"
+    @apply="aplicarAnio"
+  />
 </template>

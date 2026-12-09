@@ -1,10 +1,10 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
-import HeaderUserMenu from './HeaderUserMenu.vue';
-import { useAuth } from '@/stores/auth';
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { RouterLink, useRouter } from "vue-router";
+import HeaderUserMenu from "./HeaderUserMenu.vue";
+import { useAuth } from "@/stores/auth";
 
-const emit = defineEmits(['toggle-sidebar']);
+const emit = defineEmits(["toggle-sidebar"]);
 const router = useRouter();
 const { user, logout } = useAuth();
 
@@ -24,28 +24,29 @@ function onDocumentClick(event) {
 
 function toggleDarkMode() {
   isDark.value = !isDark.value;
-  document.body.classList.toggle('dark-only', isDark.value);
-  document.body.classList.toggle('light', !isDark.value);
-  localStorage.setItem('mode', isDark.value ? 'dark-only' : 'light');
+  document.body.classList.toggle("dark-only", isDark.value);
+  document.body.classList.toggle("light", !isDark.value);
+  localStorage.setItem("mode", isDark.value ? "dark-only" : "light");
 }
 
-function handleUserAction(action) {
+async function handleUserAction(action) {
   userMenuOpen.value = false;
+
   if (action === 'logout') {
-    logout();
-    router.push({ name: 'login' });
+    await logout();
+    await router.replace({ name: 'login' });
   }
 }
 
 onMounted(() => {
-  isDark.value = localStorage.getItem('mode') === 'dark-only';
-  document.body.classList.toggle('dark-only', isDark.value);
-  document.body.classList.toggle('light', !isDark.value);
-  document.addEventListener('click', onDocumentClick);
+  isDark.value = localStorage.getItem("mode") === "dark-only";
+  document.body.classList.toggle("dark-only", isDark.value);
+  document.body.classList.toggle("light", !isDark.value);
+  document.addEventListener("click", onDocumentClick);
 });
 
 onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocumentClick);
+  document.removeEventListener("click", onDocumentClick);
 });
 </script>
 
@@ -55,12 +56,12 @@ onBeforeUnmount(() => {
       <RouterLink to="/" aria-label="Ir al panel">
         <img
           class="light-logo img-fluid dv-header-logo"
-          src="/assets/images/logo/logo1.png"
+          src="/assets/images/logo/logo-dv-light.webp"
           alt="DV Grúas"
         />
         <img
           class="dark-logo img-fluid dv-header-logo"
-          src="/assets/images/logo/logo-dark.png"
+          src="/assets/images/logo/logo-dv-black.webp"
           alt="DV Grúas"
         />
       </RouterLink>
@@ -102,6 +103,7 @@ onBeforeUnmount(() => {
               :class="{ active: isDark }"
               aria-label="Cambiar modo claro/oscuro"
               @click.prevent="toggleDarkMode"
+              style="visibility: hidden"
             >
               <svg>
                 <use href="/assets/svg/iconly-sprite.svg#moondark"></use>
@@ -119,14 +121,16 @@ onBeforeUnmount(() => {
             >
               <div class="user-img">
                 <img
-                  src="/assets/images/profile.png"
+                  src="/assets/images/avatars/user-def-avatar.webp"
                   alt="Avatar del colaborador"
+                  width="38"
+                  height="38"
                 />
               </div>
               <div class="user-content">
-                <h6>{{ user?.name || 'Colaborador' }}</h6>
+                <h6>{{ user?.name || "Colaborador" }}</h6>
                 <p class="mb-0">
-                  {{ user?.role || 'DV Grúas' }}
+                  {{ user?.role || "DV Grúas" }}
                   <i class="fa-solid fa-chevron-down"></i>
                 </p>
               </div>

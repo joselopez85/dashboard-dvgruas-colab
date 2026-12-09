@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const props = defineProps({
   seleccionados: { type: Number, default: 0 },
@@ -8,6 +8,8 @@ const props = defineProps({
   busqueda: { type: String, default: '' },
   filtrosAplicados: { type: Boolean, default: false },
   puedeAceptarServicios: { type: Boolean, default: false },
+  puedeAceptarMes: { type: Boolean, default: false },
+  mesSeleccionado: { type: String, default: '' },
   mostrarCopias: { type: Boolean, default: true },
   puedeCrearPlus: { type: Boolean, default: false },
   bloquearAcciones: { type: Boolean, default: false },
@@ -19,12 +21,16 @@ const emit = defineEmits([
   'nuevo',
   'nuevo-plus',
   'aceptar',
+  'aceptar-mes',
   'anular',
   'acciones',
   'filtros',
   'refresh',
   'exportar',
 ]);
+
+const menuRef = ref(null);
+const menuAbierto = ref(false);
 
 const puedeAcciones = computed(
   () =>
@@ -34,6 +40,43 @@ const puedeAcciones = computed(
 const sinSeleccion = computed(
   () => props.loading || props.seleccionados === 0,
 );
+const hayGestion = computed(
+  () =>
+    props.puedeAceptarServicios ||
+    props.puedeAceptarMes ||
+    props.permisos.crud ||
+    puedeAcciones.value,
+);
+
+function toggleMenu() {
+  if (!hayGestion.value || props.loading) return;
+  menuAbierto.value = !menuAbierto.value;
+}
+
+function ejecutar(accion) {
+  menuAbierto.value = false;
+  emit(accion);
+}
+
+function onDocumentClick(event) {
+  if (menuRef.value && !menuRef.value.contains(event.target)) {
+    menuAbierto.value = false;
+  }
+}
+
+function onDocumentKeydown(event) {
+  if (event.key === 'Escape') menuAbierto.value = false;
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick);
+  document.addEventListener('keydown', onDocumentKeydown);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick);
+  document.removeEventListener('keydown', onDocumentKeydown);
+});
 </script>
 
 <template>
@@ -83,7 +126,7 @@ const sinSeleccion = computed(
 
     <div class="dv-servicios-toolbar__actions">
       <button
-        class="btn dv-btn-export"
+        class="btn btn-outline-secondary"
         type="button"
         title="Exportar el listado filtrado"
         :disabled="loading"
@@ -136,7 +179,7 @@ const sinSeleccion = computed(
 
         <button
           v-if="puedeCrearPlus"
-          class="btn dv-btn-plus"
+          class="btn btn-outline-primary"
           type="button"
           title="Nuevo servicio PLUS (importe manual)"
           :disabled="loading"
@@ -145,39 +188,103 @@ const sinSeleccion = computed(
           <i class="fa-solid fa-circle-plus me-2" aria-hidden="true"></i>
           Nuevo Plus
         </button>
-
-        <button
-          class="btn btn-outline-danger"
-          type="button"
-          :disabled="sinSeleccion"
-          @click="emit('anular')"
-        >
-          <i class="fa-solid fa-ban me-2" aria-hidden="true"></i>
-          Anular
-        </button>
       </template>
 
-      <button
-        v-if="puedeAceptarServicios"
-        class="btn btn-success"
-        type="button"
-        :disabled="sinSeleccion"
-        @click="emit('aceptar')"
-      >
-        <i class="fa-solid fa-circle-check me-2" aria-hidden="true"></i>
-        Aceptar servicios
-      </button>
+      <div v-if="hayGestion" ref="menuRef" class="dropdown dv-gestion-dropdown">
+        <button
+          class="btn dv-btn-gestion dv-gestion-toggle"
+          type="button"
+          aria-haspopup="menu"
+          :aria-expanded="menuAbierto"
+          :disabled="loading"
+          @click.stop="toggleMenu"
+        >
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+          <span>Gestionar</span>
+          <i
+            class="fa-solid fa-chevron-down dv-gestion-caret"
+            aria-hidden="true"
+          ></i>
+        </button>
 
-      <button
-        v-if="puedeAcciones"
-        class="btn dv-btn-accent"
-        type="button"
-        :disabled="sinSeleccion"
-        @click="emit('acciones')"
-      >
-        <i class="fa-solid fa-bolt me-2" aria-hidden="true"></i>
-        Acciones
-      </button>
+        <ul
+          v-if="menuAbierto"
+          class="dropdown-menu dropdown-menu-end show"
+          role="menu"
+        >
+          <li v-if="puedeAceptarServicios">
+            <button
+              class="dropdown-item"
+              type="button"
+              role="menuitem"
+              :disabled="sinSeleccion"
+              @click="ejecutar('aceptar')"
+            >
+              <i
+                class="fa-solid fa-circle-check me-2 text-success"
+                aria-hidden="true"
+              ></i>
+              Aceptar seleccionados
+            </button>
+          </li>
+
+          <li v-if="puedeAceptarMes">
+            <button
+              class="dropdown-item"
+              type="button"
+              role="menuitem"
+              :disabled="loading || !mesSeleccionado"
+              :title="
+                mesSeleccionado
+                  ? 'Aceptar todos los servicios del mes'
+                  : 'Selecciona Mes / año en Filtros'
+              "
+              @click="ejecutar('aceptar-mes')"
+            >
+              <i
+                class="fa-solid fa-calendar-check me-2 text-success"
+                aria-hidden="true"
+              ></i>
+              Aceptar mes completo
+            </button>
+          </li>
+
+          <li
+            v-if="
+              (puedeAceptarServicios || puedeAceptarMes) &&
+              (permisos.crud || puedeAcciones)
+            "
+          >
+            <hr class="dropdown-divider" />
+          </li>
+
+          <li v-if="permisos.crud">
+            <button
+              class="dropdown-item text-danger"
+              type="button"
+              role="menuitem"
+              :disabled="sinSeleccion"
+              @click="ejecutar('anular')"
+            >
+              <i class="fa-solid fa-ban me-2" aria-hidden="true"></i>
+              Anular seleccionados
+            </button>
+          </li>
+
+          <li v-if="puedeAcciones">
+            <button
+              class="dropdown-item"
+              type="button"
+              role="menuitem"
+              :disabled="sinSeleccion"
+              @click="ejecutar('acciones')"
+            >
+              <i class="fa-solid fa-bolt me-2" aria-hidden="true"></i>
+              Calcular / tarificar
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
   </div>
 </template>

@@ -9,8 +9,88 @@ import { config as appConfig } from '../../config';
 
 export const TAMANOS_PAGINA = [50, 100, 200];
 
-/** Miniatura provisional de la columna Cliente. */
-export const AVATAR_CLIENTE = '/assets/images/user/user.png';
+/** Ruta pública de los iconos de cliente. */
+export const RUTA_ICONOS_CLIENTES = '/assets/images/clientes/';
+
+/** Normaliza un nombre de cliente para cruzar iconos y evitar duplicados. */
+export function normalizarNombreCliente(valor) {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+}
+
+/** Mapa normalizado `nombre cliente -> archivo` de `config.iconos_clientes`. */
+const ICONOS_CLIENTES = Object.entries(
+  appConfig.iconos_clientes ?? {},
+).reduce((mapa, [nombre, archivo]) => {
+  const clave = normalizarNombreCliente(nombre);
+  const valor = String(archivo ?? '').trim();
+
+  if (clave && valor) mapa[clave] = valor;
+  return mapa;
+}, {});
+
+/**
+ * URL del icono del cliente o cadena vacía si no tiene uno configurado.
+ * @param {string} nombreCliente
+ * @returns {string}
+ */
+export function iconoCliente(nombreCliente) {
+  const archivo = ICONOS_CLIENTES[normalizarNombreCliente(nombreCliente)];
+  return archivo ? `${RUTA_ICONOS_CLIENTES}${archivo}` : '';
+}
+
+/**
+ * Iniciales para el círculo de clientes sin icono.
+ * Usa las dos primeras letras de la primera palabra: `ABZ ASISTENCIA` -> `AB`.
+ * @param {string} nombreCliente
+ * @returns {string}
+ */
+export function inicialesCliente(nombreCliente) {
+  const palabras = normalizarNombreCliente(nombreCliente)
+    .split(' ')
+    .map((palabra) => palabra.replace(/[^A-Z0-9]/g, ''))
+    .filter(Boolean);
+
+  if (palabras.length === 0) return '?';
+
+  const primera = palabras[0];
+
+  if (primera.length >= 2) return primera.slice(0, 2);
+
+  const segunda = palabras[1] ?? '';
+  return `${primera[0]}${segunda[0] ?? primera[0]}`.toUpperCase();
+}
+
+/** Colores pastel del círculo de iniciales, estables por cliente. */
+const COLORES_INICIALES = [
+  { fondo: '#eef1fb', texto: '#293d8f' },
+  { fondo: '#e5fcf6', texto: '#0b4f3a' },
+  { fondo: '#fff1e3', texto: '#8a4a0f' },
+  { fondo: '#f3ecfb', texto: '#5b3a8f' },
+  { fondo: '#fdecec', texto: '#8f2f2f' },
+  { fondo: '#eaf6fb', texto: '#1f5f7a' },
+];
+
+/** Estilo determinista del círculo de iniciales. */
+export function colorInicialesCliente(nombreCliente) {
+  const texto = normalizarNombreCliente(nombreCliente);
+  let hash = 0;
+
+  for (let indice = 0; indice < texto.length; indice += 1) {
+    hash = (hash * 31 + texto.charCodeAt(indice)) >>> 0;
+  }
+
+  const color = COLORES_INICIALES[hash % COLORES_INICIALES.length];
+
+  return {
+    backgroundColor: color.fondo,
+    color: color.texto,
+  };
+}
 
 export const RESULTADOS_FALLBACK = {
   AJU: 'Servicio de ajuste',
@@ -315,6 +395,32 @@ export function mapaColoresEstados(filas) {
 /** Color del estado; si no existe, usa el primario del CSS. */
 export function colorEstado(colores, codigo) {
   return colores?.[codigo] || 'var(--dv-primary)';
+}
+
+/** Fondo translúcido (14 %) a partir del color del estado. */
+export function fondoEstado(color) {
+  const coincidencia = String(color ?? '')
+    .trim()
+    .match(/^#([0-9a-f]{6})$/i);
+
+  if (!coincidencia) return 'rgba(41, 61, 143, 0.14)';
+
+  const entero = Number.parseInt(coincidencia[1], 16);
+  const rojo = (entero >> 16) & 255;
+  const verde = (entero >> 8) & 255;
+  const azul = entero & 255;
+
+  return `rgba(${rojo}, ${verde}, ${azul}, 0.14)`;
+}
+
+/** Estilo del badge de estado: color de texto y fondo translúcido. */
+export function estiloBadgeEstado(colores, codigo) {
+  const color = colorEstado(colores, codigo);
+
+  return {
+    color,
+    backgroundColor: fondoEstado(color),
+  };
 }
 
 /**

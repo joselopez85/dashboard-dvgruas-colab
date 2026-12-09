@@ -18,6 +18,102 @@ export const config = {
     // Color de texto de los usuarios inactivos en la tabla de usuarios (tb:usuarios)
     textColor: "#E95D40",
   },
+  // Iconos de la columna Cliente de la tabla de servicios.
+  // La clave se compara sin distinguir mayúsculas, tildes ni espacios repetidos.
+  // El valor es el archivo dentro de public/assets/images/clientes/.
+  // Para añadir un cliente nuevo basta con agregar aquí su nombre y archivo.
+  iconos_clientes: {
+    ALLIANZ: "ALLIANZ.webp",
+    CARSET: "CARSET.webp",
+    EFICALIA: "EFICALIA.webp",
+    EUROPCAR: "EUROPCAR.webp",
+    IMA: "IMA.webp",
+    "IMA IBERICA": "IMA.webp",
+    "LINEA DIRECTA": "LINEA_DIRECTA.webp",
+    "LINEA DIRECTA ASISTENCIA": "LINEA_DIRECTA.webp",
+    RACC: "RACC.webp",
+    RACE: "RACE.webp",
+    PLUS: "PLUS.webp",
+  },
+
+  // Configuración que afecta directamente a la vista 'Panel'
+  panel: {
+    // Título que se muestra en la vista 'Panel' según el rol del usuario autenticado.
+    // No es el titulo del documentos HTML, ni el título de la pestaña del navegador. Es el título que se muestra en la vista 'Panel'
+    titulo: {
+      ADMIN: "Panel de administración",
+      AUTON: "Panel de autónomos",
+      COOR: "Panel de coordinadores",
+      // Rol por defecto si no se encuentra el rol del usuario autenticado en el listado anterior.
+      DEFAULT: "Panel de colaboradores",
+    },
+    // Configuración del KPI 'Servicios realizados'.
+    servicios: {
+      // Si es true, ADMIN cuenta los servicios de todos los usuarios.
+      // El resto de roles solo cuenta sus propios servicios.
+      adminVeTodos: true,
+      // Estados que no cuentan como servicio realizado.
+      excluirEstados: ["ANUL"],
+      // Roles que sí cuentan las copias de coordinador en el KPI.
+      rolesIncluirCopias: ["COOR"],
+    },
+    // Configuración del KPI 'Importe generado'.
+    importes: {
+      // Símbolo mostrado junto a los importes.
+      moneda: "€",
+      // Decimales para importes y promedios.
+      decimales: 2,
+      // Campos de tb:servicios que se suman según el rol autenticado.
+      // Si el rol no está aquí, se usa DEFAULT.
+      camposPorRol: {
+        ADMIN: ["valor_real", "valor_kms"],
+        COOR: ["valor_servicio"],
+        OPER: ["valor_servicio"],
+        DEFAULT: ["valor_servicio"],
+      },
+      // Roles a los que se les excluyen PLUS y copias del importe.
+      rolesExcluirPlusCopias: ["ADMIN"],
+      // Estados que no suman importe.
+      excluirEstados: ["ANUL"],
+      // Si true, los roles de
+      // config.servicios.rolesNecesitanValidacionParaVerImporte
+      // solo suman servicios con otros_parametros.validacion.
+      exigirValidacionEnRolesProtegidos: true,
+    },
+    // Configuración de la card 'Actividad mensual'.
+    actividad: {
+      // Años hacia atrás disponibles en el selector.
+      aniosAtras: 5,
+      // Colores de las barras y de la leyenda.
+      colores: {
+        servicios: "#293D8F",
+        aceptados: "#3EB95F",
+        importes: "#ED8B31",
+      },
+      // Aviso para roles que solo ven importes validados.
+      notaValidacion: "Solo importes validados",
+      // Si el usuario no puede ver importes, ocultar la serie naranja.
+      ocultarImportesSinPermiso: true,
+    },
+    // Configuración de la card 'Distribución por tipo'.
+    distribucion: {
+      // Tipos principales antes de agrupar el resto en 'Otros'.
+      maxSegmentos: 7,
+      agruparResto: true,
+      colores: [
+        "#293D8F",
+        "#ED8B31",
+        "#3EB95F",
+        "#02A2B9",
+        "#E74B2B",
+        "#7C5CC4",
+        "#C9A227",
+        "#8A94A6",
+      ],
+      colorOtros: "#8A94A6",
+    },
+  },
+
   servicios: {
     nuevos: {
       // Listado de resultados que no se mostrarán en el select 'Resultado' del modal 'ServicioDetalleModal' (modal de servicio)
@@ -76,6 +172,12 @@ export const config = {
       // ha sido validado (tb:servicios.otros_parametros[JSONB] → debe tener la key 'validacion' que es el indicador de que está validado ese servicio)
       // por tanto, si 'importeServicioValidado' === true el botón sólo será visible (pintado) si el importe está validado. Si es false, el botón será pintado igual.
       importeServicioValidado: true,
+    },
+
+    // Aceptación masiva del mes seleccionado en el filtro 'Mes / año'.
+    // Solo los roles indicados ven y ejecutan 'Aceptar mes completo'.
+    aceptacionMasiva: {
+      roles: ["ADMIN"],
     },
 
     importes: {

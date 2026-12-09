@@ -58,9 +58,11 @@ import {
   nombreArchivoExportacion,
 } from '@/services/serviciosExport';
 import { useAuth } from '@/stores/auth';
+import { usePanelConfig } from '@/stores/panelConfig';
 import { config } from '../../config';
 
 const { user } = useAuth();
+const { rolesValidacion } = usePanelConfig();
 
 const permisos = computed(() =>
   permisosServicios(user.value?.permissions, user.value?.options),
@@ -71,8 +73,18 @@ const puedeCrearPlus = computed(() =>
   puedeCrearServicioPlus(user.value?.role, permisos.value),
 );
 
+/** Aceptación masiva del mes: solo los roles de config.servicios.aceptacionMasiva. */
+const puedeAceptarMes = computed(() => {
+  const roles = (config.servicios?.aceptacionMasiva?.roles ?? []).map((rol) =>
+    String(rol).toUpperCase(),
+  );
+  const rolActual = String(user.value?.role ?? '').toUpperCase();
+
+  return roles.includes(rolActual);
+});
+
 const requiereValidacionImporte = computed(() =>
-  (config.servicios?.rolesNecesitanValidacionParaVerImporte ?? [])
+  (rolesValidacion.value ?? [])
     .map((rol) => String(rol).toUpperCase())
     .includes(String(user.value?.role ?? '').toUpperCase()),
 );
@@ -222,7 +234,7 @@ function cumpleValidacionAceptar(fila) {
   if (!requiereImporteValidado) return true;
 
   const rolesRestringidos = (
-    config.servicios?.rolesNecesitanValidacionParaVerImporte ?? []
+    rolesValidacion.value ?? []
   ).map((rol) => String(rol).toUpperCase());
   const rolViewer = String(user.value?.role ?? '').toUpperCase();
 
@@ -1086,6 +1098,95 @@ async function aceptarSeleccionados() {
   cargando.value = false;
 }
 
+/** Etiqueta legible de un mes `YYYY-MM`. */
+function etiquetaMes(mes) {
+  const [anio, numero] = String(mes ?? '')
+    .split('-')
+    .map(Number);
+
+  if (!anio || !numero) return mes;
+
+  const texto = new Intl.DateTimeFormat('es-ES', {
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(anio, numero - 1, 1));
+
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/** Acepta de una vez todos los servicios del mes filtrado. */
+async function aceptarMesCompleto() {
+  const mes = String(filtrosActivos.mes ?? '').trim();
+
+  if (!puedeAceptarMes.value) return;
+  if (!mes) {
+    toastWarning(
+      'Selecciona un mes',
+      'Elige Mes / año en el modal de Filtros antes de aceptar.',
+    );
+    return;
+  }
+
+  const aceptado = await confirm({
+    icon: 'question',
+    title: `¿Aceptar todos los servicios de ${etiquetaMes(mes)}?`,
+    html: `Se aceptarán los servicios del mes <strong>${etiquetaMes(
+      mes,
+    )}</strong> que aún no tengan aceptación. Los estados ACEPT, ANUL y FACTU se omitirán. El resto de filtros no se aplica a esta acción.`,
+    confirmText: 'Sí, aceptar mes',
+    cancelText: 'Cancelar',
+    danger: true,
+  });
+
+  if (!aceptado) return;
+
+  cargando.value = true;
+
+  try {
+    const resumen = await serviciosService.aceptarMes(mes);
+    const aceptados = Number(resumen?.aceptados) || 0;
+    const omitidos = Number(resumen?.omitidos) || 0;
+
+    if (aceptados > 0 && omitidos > 0) {
+      toastWarning(
+        'Aceptación completada con omisiones',
+        `${aceptados} servicio${aceptados === 1 ? '' : 's'} aceptado${
+          aceptados === 1 ? '' : 's'
+        }; ${omitidos} omitido${omitidos === 1 ? '' : 's'} por estado o por ya estar aceptado.`,
+      );
+    } else if (aceptados > 0) {
+      toastSuccess(
+        'Servicios aceptados',
+        `${aceptados} servicio${aceptados === 1 ? '' : 's'} aceptado${
+          aceptados === 1 ? '' : 's'
+        } en ${etiquetaMes(mes)}.`,
+      );
+    } else {
+      toastWarning(
+        'Sin servicios aceptados',
+        `${omitidos} servicio${omitidos === 1 ? '' : 's'} omitido${
+          omitidos === 1 ? '' : 's'
+        }: ya estaban aceptados o su estado no lo permite.`,
+      );
+    }
+
+    await cargar();
+  } catch (error) {
+    const mensaje =
+      error?.body?.message ||
+      error?.message ||
+      'No se pudo aceptar el mes seleccionado.';
+
+    if (error?.status === 404) {
+      toastWarning('Sin servicios', mensaje);
+    } else {
+      toastError('No se pudo aceptar el mes', mensaje);
+    }
+  } finally {
+    cargando.value = false;
+  }
+}
+
 async function cerrarAcciones() {
   accionesAbierto.value = false;
 
@@ -1168,6 +1269,8 @@ onBeforeUnmount(() => {
           :busqueda="busqueda"
           :filtros-aplicados="hayFiltrosAplicados"
           :puede-aceptar-servicios="puedeAceptarServicios"
+          :puede-aceptar-mes="puedeAceptarMes"
+          :mes-seleccionado="filtrosActivos.mes"
           :mostrar-copias="mostrarCopias"
           :puede-crear-plus="puedeCrearPlus"
           :bloquear-acciones="soloPlusSeleccionados"
@@ -1177,6 +1280,7 @@ onBeforeUnmount(() => {
           @nuevo-plus="abrirNuevoPlus"
           @exportar="abrirExportar"
           @aceptar="aceptarSeleccionados"
+          @aceptar-mes="aceptarMesCompleto"
           @anular="anularSeleccionados"
           @acciones="abrirAcciones"
           @filtros="abrirFiltros"

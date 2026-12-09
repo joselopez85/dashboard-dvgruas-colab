@@ -92,7 +92,15 @@ onBeforeUnmount(() => {
             <td class="f-w-600">{{ usuario.id }}</td>
             <td>
               {{ usuario.nombre }}
-              <span v-if="!usuario.activo" class="dv-usuario-inactivo">
+              <span
+                v-if="!usuario.activo"
+                class="dv-usuario-inactivo"
+                :style="
+                  colorInactivo
+                    ? { color: '#fff', backgroundColor: colorInactivo }
+                    : null
+                "
+              >
                 Inactivo
               </span>
             </td>
