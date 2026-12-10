@@ -3,11 +3,13 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import ModalShell from "@/components/ui/ModalShell.vue";
 import ClickTooltip from "@/components/ui/ClickTooltip.vue";
 import ServicioComentarioModal from "@/components/servicios/ServicioComentarioModal.vue";
+import ServicioDetalleRemotoModal from "@/components/servicios/ServicioDetalleRemotoModal.vue";
 import ServicioCantidadModal from "@/components/servicios/ServicioCantidadModal.vue";
 import ServicioValorModal from "@/components/servicios/ServicioValorModal.vue";
 import ServicioKmsModal from "@/components/servicios/ServicioKmsModal.vue";
 import { useAuth } from "@/stores/auth";
 import { useModalClose } from "@/composables/useModalClose";
+import { usePanelConfig } from "@/stores/panelConfig";
 import {
   alert as swalAlert,
   confirm,
@@ -45,6 +47,7 @@ const props = defineProps({
 const emit = defineEmits(["close", "actualizado"]);
 
 const { user } = useAuth();
+const { panel: panelConfig } = usePanelConfig();
 const shell = ref(null);
 const comentarioShell = ref(null);
 const cerrarModal = useModalClose(shell, emit);
@@ -60,6 +63,7 @@ const kmsAbierto = ref(false);
 const guardandoKms = ref(false);
 const validando = ref(false);
 const retarificando = ref(false);
+const origenRemotoAbierto = ref(false);
 let desmontado = false;
 
 onBeforeUnmount(() => {
@@ -97,6 +101,18 @@ const notas = computed(() => notasDeServicio(servicioActual.value));
 const esPlus = computed(() => esServicioPlus(servicioActual.value));
 
 const validado = computed(() => importeValidado(servicioActual.value));
+const estadoActual = computed(() =>
+  String(servicioActual.value?.estado_servicio ?? "")
+    .toUpperCase()
+    .trim(),
+);
+
+/** `true` si el estado actual est� en la lista indicada. */
+function estadoEnLista(estados = []) {
+  return (estados ?? [])
+    .map((estado) => String(estado).toUpperCase().trim())
+    .includes(estadoActual.value);
+}
 const importeVisible = computed(
   () => !props.requiereValidacionImporte || validado.value,
 );
@@ -173,6 +189,13 @@ const camposKms = computed(() => {
 
 const puedeValidar = computed(() => {
   if (!user.value || validado.value) return false;
+  if (
+    estadoEnLista(
+      config.servicios?.importes?.ocultarBotonValidarImporteEstadoServicio,
+    )
+  ) {
+    return false;
+  }
 
   const normalizar = (valor) => String(valor ?? "").toUpperCase();
   const rolUsuario = normalizar(user.value.role);
@@ -188,6 +211,51 @@ const puedeValidar = computed(() => {
     config.servicios?.importes?.mostrarBotonSoloEnRoles ?? [];
 
   return rolesMostrar.map(normalizar).includes(rolServicio);
+});
+
+/** Re-tarificar solo si hay permiso, no es PLUS y el estado lo permite. */
+const puedeRetarificar = computed(() => {
+  if (!props.permisos.tarifica || esPlus.value) return false;
+
+  return !estadoEnLista(
+    config.servicios?.importes?.ocultarBotonRetarificarEstadoServicio,
+  );
+});
+
+const PLATAFORMAS_ORIGEN_FALLBACK = [
+  "EFIWEB",
+  "INVESFLEET",
+  "RACC-FLOTA",
+  "RACE-IAS",
+  "RACE-IAS-25",
+];
+
+/** El botón solo se muestra al rol indicado y en plataformas consultables. */
+const puedeVerOrigenRemoto = computed(() => {
+  const normalizar = (valor) => String(valor ?? "").toUpperCase().trim();
+  const roles = (
+    config.servicios?.btnDetalleRemotoVisibleRoles ?? []
+  ).map(normalizar);
+  const rolActual = normalizar(user.value?.role);
+
+  if (!roles.includes(rolActual)) return false;
+
+  const expediente = String(
+    servicioActual.value?.expediente ?? "",
+  ).trim();
+  const plataforma = normalizar(servicioActual.value?.plataforma);
+
+  if (!expediente || !plataforma) return false;
+
+  const configuradas =
+    panelConfig.value?.otros?.plataformasConAPIExtraccion;
+  const permitidas = (
+    Array.isArray(configuradas) && configuradas.length
+      ? configuradas
+      : PLATAFORMAS_ORIGEN_FALLBACK
+  ).map(normalizar);
+
+  return permitidas.includes(plataforma);
 });
 const usuarioEjecutor = computed(() =>
   nombreUsuario(servicioActual.value.usuario_id, props.nombresUsuarios),
@@ -737,7 +805,7 @@ async function validarImportes() {
 }
 
 async function retarificar() {
-  if (retarificando.value || esPlus.value) return;
+  if (retarificando.value || !puedeRetarificar.value) return;
 
   const aceptado = await confirm({
     icon: "question",
@@ -950,6 +1018,17 @@ async function retarificar() {
 
     <template #footer>
       <button
+        v-if="puedeVerOrigenRemoto"
+        class="btn btn-outline-primary"
+        type="button"
+        :disabled="aceptando || validando || retarificando"
+        @click="origenRemotoAbierto = true"
+      >
+        <i class="fa-solid fa-cloud-arrow-down me-2" aria-hidden="true"></i>
+        Origen remoto
+      </button>
+
+      <button
         v-if="puedeValidar"
         class="btn btn-success"
         type="button"
@@ -966,7 +1045,7 @@ async function retarificar() {
       </button>
 
       <button
-        v-if="permisos.tarifica && !esPlus"
+        v-if="puedeRetarificar"
         class="btn btn-outline-primary"
         type="button"
         :disabled="aceptando || validando || retarificando"
@@ -1051,5 +1130,11 @@ async function retarificar() {
     :guardando="guardandoKms"
     @close="kmsAbierto = false"
     @guardar="guardarKms"
+  />
+
+  <ServicioDetalleRemotoModal
+    v-if="origenRemotoAbierto"
+    :servicio="servicioActual"
+    @close="origenRemotoAbierto = false"
   />
 </template>

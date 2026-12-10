@@ -223,12 +223,13 @@ y se pulsa **► Ejecutar**:
 
 | Worker | Filtros | Job |
 |---|---|---|
-| Extractor | Plataforma + fecha inicio/fin (`dd-mm-yyyy`, hoy por defecto) | `extractor:<plataforma>` |
+| Extractor | Plataforma o **Todas las plataformas activas** + fecha inicio/fin (`dd-mm-yyyy`, hoy por defecto) | `extractor:<plataforma>` o `extractor:all` |
 | Calculador | Cliente auto-calculable (o todos) | `calculadora` |
 | Tarificador | Checkbox “Coordinador?” | `tarificador` |
 
 Mientras se ejecuta, el botón pasa a **Cancelar ejecución**; cerrar el modal
-pide confirmación y cancela. Los logs aparecen en el mismo modal:
+pide confirmación y cancela. `extractor:all` ejecuta las plataformas en
+secuencia con un único lock y un único job. Los logs aparecen en el mismo modal:
 
 - SSE: `GET /jobs/:id/stream` con cookie de sesión.
 - Fallback: polling cada 1,5 s con `Authorization: Bearer` si el SSE no
@@ -331,9 +332,10 @@ cargado desde los assets de la plantilla.
   `rolesNecesitanValidacionParaVerImporte` ven `?` hasta que
   `otros_parametros.validacion` (backend: `fecha_validacion` +
   `usuario_validador`; también `validado: true`). El botón **Validar importes**
-  solo aparece si el rol del usuario está en `importes.rolesPuedenValidarImportes`
-  y el rol del propietario del servicio está en
-  `importes.mostrarBotonSoloEnRoles`. Valida solo la fila visible con
+  solo aparece si el rol del usuario está en `importes.rolesPuedenValidarImportes`,
+  el rol del propietario del servicio está en `importes.mostrarBotonSoloEnRoles`
+  y el estado no está en `importes.ocultarBotonValidarImporteEstadoServicio`
+  (hoy `SINCA`). Valida solo la fila visible con
   `POST /servicios/:id/validar-importes` (sin `es_coordinador` ni
   `id_coordinador`); las copias son independientes y no se propagan. Si el
   servicio está validado, el detalle muestra arriba una franja verde con icono
@@ -356,9 +358,11 @@ cargado desde los assets de la plantilla.
   pagar)** se edita con `puede_cambiar_valor_servicio` mediante un modal
   currency (€, >= 0, 2 decimales) y `PATCH /servicios/:id/valor-servicio` con
   `{ valor_servicio }`.
-- **Re-tarificar**: botón del detalle visible con `tarifica_servicios`; ejecuta
-  `/servicios/tarificar-servicio` con `forzar=true` sobre el `id_servicio` de la
-  fila.
+- **Re-tarificar**: botón del detalle visible con `tarifica_servicios`; se
+  oculta si el estado está en
+  `importes.ocultarBotonRetarificarEstadoServicio` (hoy `SINCA`, `CALCU`) y
+  ejecuta `/servicios/tarificar-servicio` con `forzar=true` sobre el
+  `id_servicio` de la fila.
 - **Auto-tarificación**: si al guardar un campo de `cambiosEn` (hoy Cantidad) la
   tarifa del propietario está en `soloEnTarifas`, se ejecuta
   `/servicios/tarificar-servicio` con `forzar`. El modal se cierra y se avisa;
@@ -371,6 +375,11 @@ cargado desde los assets de la plantilla.
   el importe está validado; también añadir comentarios internos privados del
   autor. Al aceptar se guarda `otros_parametros.aceptacion` con
   `fecha_aceptacion` y `usuario_aceptador`.
+- **Origen remoto**: en el detalle, visible para
+  `config.servicios.btnDetalleRemotoVisibleRoles` (hoy ADMIN) si la plataforma
+  está en `panel.otros.plataformasConAPIExtraccion`. Consulta
+  `GET /servicios/origen` del servicio seleccionado y muestra los datos
+  agrupados en `ServicioDetalleRemotoModal.vue`.
 - **Guiño**: al crear, editar o aceptar, la fila se resalta en pastel ~1,2 s.
   Los cambios de cantidad, kms y validar importes dentro del detalle lanzan el
   guiño al cerrar el modal.
@@ -378,7 +387,9 @@ cargado desde los assets de la plantilla.
   confirmación. Los estados de
   `config.servicios.btnRecuperarServicios.soloEstadosServicio` ocultan Editar y
   muestran **Recuperar**, que confirma y pasa el servicio a
-  `btnRecuperarServicios.regresarEstado` con `PATCH /servicios/:id`. Cada fila
+  `btnRecuperarServicios.regresarEstado` con `PATCH /servicios/:id`. Si
+  `eliminarValidacion` es true quita `otros_parametros.validacion`; si
+  `eliminarAceptacion` es true quita `otros_parametros.aceptacion`. Cada fila
   (original o copia) es independiente; no se propagan estados.
 - **Selección**: se marca con el checkbox o haciendo clic en cualquier parte de
   la fila. La cabecera selecciona toda la página.

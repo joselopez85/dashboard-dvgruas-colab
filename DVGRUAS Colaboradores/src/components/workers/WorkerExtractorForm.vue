@@ -1,13 +1,25 @@
 <script setup>
+import { computed } from 'vue';
 import DatepickerInput from '@/components/ui/DatepickerInput.vue';
-import { WORKER_PLATFORMS } from '@/config/workers';
+import {
+  WORKER_PLATFORM_ALL,
+  WORKER_PLATFORMS,
+} from '@/config/workers';
 
-defineProps({
+const props = defineProps({
   filters: { type: Object, required: true },
   disabled: { type: Boolean, default: false },
   fromError: { type: Boolean, default: false },
   toError: { type: Boolean, default: false },
 });
+
+const esTodas = computed(
+  () => props.filters.plataforma === WORKER_PLATFORM_ALL,
+);
+
+const nombresPlataformas = WORKER_PLATFORMS.map(
+  (platform) => platform.name,
+).join(', ');
 </script>
 
 <template>
@@ -24,6 +36,9 @@ defineProps({
         required
       >
         <option value="" disabled>Selecciona una plataforma</option>
+        <option :value="WORKER_PLATFORM_ALL">
+          Todas las plataformas activas
+        </option>
         <option
           v-for="platform in WORKER_PLATFORMS"
           :key="platform.value"
@@ -32,7 +47,10 @@ defineProps({
           {{ platform.name }}
         </option>
       </select>
-      <small class="text-muted">
+      <small v-if="esTodas" class="text-muted">
+        Se ejecutarán en secuencia: {{ nombresPlataformas }}.
+      </small>
+      <small v-else class="text-muted">
         Cada plataforma se sincroniza con su propio comando del extractor.
       </small>
     </div>

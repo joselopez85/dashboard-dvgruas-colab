@@ -241,8 +241,11 @@ Login real contra la tabla `usuarios`:
   que exista `otros_parametros.validacion` (el backend guarda
   `fecha_validacion` y `usuario_validador`; también se admite `validado: true`).
   El botón **Validar importes** solo aparece si el rol del usuario está en
-  `config.servicios.importes.rolesPuedenValidarImportes` y el rol del propietario
-  del servicio está en `config.servicios.importes.mostrarBotonSoloEnRoles`.
+  `config.servicios.importes.rolesPuedenValidarImportes`, el rol del propietario
+  del servicio está en `config.servicios.importes.mostrarBotonSoloEnRoles` y el
+  estado del servicio no está en
+  `config.servicios.importes.ocultarBotonValidarImporteEstadoServicio`
+  (hoy `SINCA`).
   Valida **solo la fila visible** con `POST /servicios/:id/validar-importes`
   (sin `es_coordinador` ni `id_coordinador`); las copias son independientes y
   no se propagan. En el detalle, un servicio validado muestra una franja verde
@@ -275,8 +278,10 @@ Login real contra la tabla `usuarios`:
   terminar y se avisa del resultado. Las tarifas manuales (TOT) se reportan como
   no tarificadas.
 - **Re-tarificar**: botón en el detalle, visible con `tarifica_servicios`.
-  Ejecuta `tarificar-servicio` con `forzar: true` sobre el `id_servicio` de la
-  fila y refresca el detalle.
+  Se oculta si el estado del servicio está en
+  `config.servicios.importes.ocultarBotonRetarificarEstadoServicio` (hoy
+  `["SINCA", "CALCU"]`). Ejecuta `tarificar-servicio` con `forzar: true` sobre
+  el `id_servicio` de la fila y refresca el detalle.
 - **Copiar de origen** (solo alta): `ServicioOrigenModal.vue` consulta
   `GET /servicios/origen` y rellena los campos permitidos; no toca usuario,
   resultado, estado ni tarifa.
@@ -324,6 +329,12 @@ Login real contra la tabla `usuarios`:
   por **Recuperar**. La selección sigue siendo necesaria para Anular y Acciones.
 - Detalle: `ServicioDetalleModal.vue`. `Valor fijo` y `Valor kms` dependen de
   `ver_valor_fijo` y `ver_valor_kms` del rol.
+- **Origen remoto**: botón del detalle visible solo para los roles de
+  `config.servicios.btnDetalleRemotoVisibleRoles` y si la plataforma está en
+  `panel.otros.plataformasConAPIExtraccion`. Consulta
+  `GET /servicios/origen?expediente=...&plataforma=...` y abre
+  `ServicioDetalleRemotoModal.vue` con los datos agrupados y el JSON completo
+  plegable.
 - Aceptar servicio: requiere que el rol del usuario autenticado tenga
   `puede_aceptar_servicio` y que el estado no sea ACEPT/ANUL/FACTU. Si
   `btnAceptarServicioSoloVisible.importeServicioValidado` es true y el rol del
@@ -346,8 +357,10 @@ Login real contra la tabla `usuarios`:
   `config.servicios.btnRecuperarServicios.soloEstadosServicio` muestran
   **Recuperar**, que confirma y pasa el servicio a
   `config.servicios.btnRecuperarServicios.regresarEstado` con
-  `PATCH /servicios/:id`. Cada fila (original o copia) es independiente: no se
-  propagan estados.
+  `PATCH /servicios/:id`. Si `eliminarValidacion` es true quita
+  `otros_parametros.validacion`; si `eliminarAceptacion` es true quita
+  `otros_parametros.aceptacion`. Cada fila (original o copia) es independiente:
+  no se propagan estados.
 - Acciones: `calcular-servicio` y `tarificar-servicio` en bucle con
   `forzar=true`; permisos `calcula_servicios` y `tarifica_servicios`
   (ADMIN entra siempre). SweetAlert pide confirmación y el modal muestra

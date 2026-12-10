@@ -159,6 +159,8 @@ export const config = {
       soloEstadosServicio: ["ANUL", "ACEPT"],
       // Estado al que debe volver el servicio recuperado.
       regresarEstado: "CONFR",
+      eliminarValidacion: true, // Si true, elimina la key 'validacion' de tb:servicios.otros_parametros al recuperarlo.
+      eliminarAceptacion: true, // Si true, elimina la key 'aceptacion' de tb:servicios.otros_parametros al recuperarlo.
     },
 
     // Validación global. Es el rol del usuario autenticado.
@@ -174,6 +176,9 @@ export const config = {
       importeServicioValidado: true,
     },
 
+    // Sólo muestra el botón 'Detalle remoto' del modal 'ServicioDetalleModal' si el rol del usuario autenticado encaja en la lista de roles indicados aquí.
+    btnDetalleRemotoVisibleRoles: ["ADMIN"],
+
     // Aceptación masiva del mes seleccionado en el filtro 'Mes / año'.
     // Solo los roles indicados ven y ejecutan 'Aceptar mes completo'.
     aceptacionMasiva: {
@@ -185,7 +190,13 @@ export const config = {
       rolesPuedenValidarImportes: ["ADMIN"],
       tiposTarifaCambiarImporteKms: ["ADMIN"],
       // Los roles en esta lista son los asociados al usuario del servicio (o registro). No son roles globales, es el rol del usuario del servicio
+      // Es decir: el ADMIN puede validar importes, pero solo de servicios pertenecientes a autónomos o coordinadores. No controla
+      // si el ADMIN ve el botón en todos los servicios, sino en qué servicios aparece según su propietario.
       mostrarBotonSoloEnRoles: ["AUTON", "COOR"],
+      // Oculta el botón 'Validar importe' en el modal 'ServicioDetalleModal' para los estados de servicio indicados en esta lista.
+      ocultarBotonValidarImporteEstadoServicio: ["SINCA"],
+      // Oculta el botón 'Re-tarificar' en el modal 'ServicioDetalleModal' para los estados de servicio indicados en esta lista.
+      ocultarBotonRetarificarEstadoServicio: ["SINCA", "CALCU"],
     },
 
     vistas: {

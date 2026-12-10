@@ -10,8 +10,11 @@ export const WORKER_PLATFORMS = [
   { name: 'INVESFLEET', value: 'invesfleet' },
   { name: 'INVES RACC', value: 'racc-flota' },
   { name: 'RACE IAS B17-B18', value: 'race-ias' },
-  { name: 'RACE IAS AT', value: 'race-ias25' },
+  { name: 'RACE IAS 25', value: 'race-ias25' },
 ];
+
+/** Valor especial del selector para lanzar todas las plataformas. */
+export const WORKER_PLATFORM_ALL = 'all';
 
 export const WORKERS = [
   {
@@ -91,8 +94,10 @@ export function buildJobPayload(worker, filters) {
   if (!worker) return null;
 
   if (worker.id === 'extractor') {
+    const todas = filters.plataforma === WORKER_PLATFORM_ALL;
+
     return {
-      tipo: `extractor:${filters.plataforma}`,
+      tipo: todas ? 'extractor:all' : `extractor:${filters.plataforma}`,
       fini: filters.fini,
       ffin: filters.ffin,
     };

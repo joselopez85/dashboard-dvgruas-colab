@@ -961,12 +961,25 @@ async function recuperarServicio(fila) {
   if (!puedeRecuperar.value || !fila || !estadoRecuperable(fila)) return;
 
   const id = fila.id_servicio ?? fila.id;
-  const estadoRegreso =
-    config.servicios?.btnRecuperarServicios?.regresarEstado ?? 'CONFR';
+  const opcionesRecuperar = config.servicios?.btnRecuperarServicios ?? {};
+  const estadoRegreso = opcionesRecuperar.regresarEstado ?? 'CONFR';
+  const eliminarValidacion = opcionesRecuperar.eliminarValidacion === true;
+  const eliminarAceptacion = opcionesRecuperar.eliminarAceptacion === true;
+  const estadoTexto = etiquetas.value.estados?.[estadoRegreso] ?? estadoRegreso;
+  const eliminaciones = [];
+
+  if (eliminarValidacion) eliminaciones.push('la validación');
+  if (eliminarAceptacion) eliminaciones.push('la aceptación');
+
+  const sufijoEliminacion = eliminaciones.length
+    ? ` y se eliminará ${eliminaciones.join(' y ')} del mismo.`
+    : '.';
   const aceptado = await confirm({
     icon: 'question',
     title: '¿Recuperar servicio?',
-    text: `El servicio ${fila.expediente || ''} pasará al estado ${estadoRegreso}.`,
+    text: `El servicio ${
+      fila.expediente || ''
+    } pasará al estado ${estadoTexto}${sufijoEliminacion}`,
     confirmText: 'Sí, recuperar',
     cancelText: 'Cancelar',
   });
@@ -976,13 +989,27 @@ async function recuperarServicio(fila) {
   cargando.value = true;
 
   try {
-    await serviciosService.actualizar(id, {
-      estado_servicio: estadoRegreso,
-    });
+    const cambios = { estado_servicio: estadoRegreso };
+
+    if (
+      (eliminarValidacion || eliminarAceptacion) &&
+      fila.otros_parametros &&
+      typeof fila.otros_parametros === 'object' &&
+      !Array.isArray(fila.otros_parametros)
+    ) {
+      const otros = { ...fila.otros_parametros };
+
+      if (eliminarValidacion) delete otros.validacion;
+      if (eliminarAceptacion) delete otros.aceptacion;
+
+      cambios.otros_parametros = otros;
+    }
+
+    await serviciosService.actualizar(id, cambios);
 
     toastSuccess(
       'Servicio recuperado',
-      `El estado se ha actualizado a ${estadoRegreso}.`,
+      `El estado se ha actualizado a ${estadoTexto}.`,
     );
     await cargar();
     darGuiño(id);
