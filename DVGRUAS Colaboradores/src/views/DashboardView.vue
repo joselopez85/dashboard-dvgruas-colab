@@ -24,9 +24,9 @@ const {
   kpi: kpiServicios,
   kpiImporte,
   diasMes,
-  seriesDiariasServicios,
+  seriesDiariasActividad,
   seriesDiariasAceptados,
-  seriesDiariasImportes,
+  seriesDiariasImportesActividad,
   distribucionGrafico,
   cargando: cargandoKpis,
   error: errorKpis,
@@ -60,14 +60,16 @@ const kpis = computed(() => [
 
 /** Datos diarios del mismo mes/año que los KPI. */
 const actividadDiaria = computed(() => {
-  const servicios = Array.isArray(seriesDiariasServicios.value)
-    ? seriesDiariasServicios.value
+  const servicios = Array.isArray(seriesDiariasActividad.value)
+    ? seriesDiariasActividad.value
     : [];
   const aceptados = Array.isArray(seriesDiariasAceptados.value)
     ? seriesDiariasAceptados.value
     : [];
-  const importes = Array.isArray(seriesDiariasImportes.value)
-    ? seriesDiariasImportes.value
+  const importes = Array.isArray(
+    seriesDiariasImportesActividad.value,
+  )
+    ? seriesDiariasImportesActividad.value
     : [];
   const dias = Math.max(Number(diasMes.value) || 0, 1);
 
@@ -187,7 +189,7 @@ onMounted(async () => {
       <RecentServicesTable />
       <ServiciosPorDiaCard
         :periodo="periodo"
-        :cantidades="seriesDiariasServicios"
+        :cantidades="seriesDiariasActividad"
         :cargando="cargandoKpis"
         :error="errorKpis"
         @cambiar-periodo="periodoModalAbierto = true"

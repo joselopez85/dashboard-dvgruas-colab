@@ -297,7 +297,7 @@ function importeColumna(fila) {
             <th>Usuario</th>
             <th>Resultado</th>
             <th>Estado</th>
-            <th>Fecha</th>
+            <th>Fecha fin</th>
             <th class="text-end">Cantidad</th>
             <th class="text-end">Valor fijo</th>
             <th class="text-end">Kms / valor</th>
@@ -417,8 +417,8 @@ function importeColumna(fila) {
               </span>
             </td>
 
-            <td :title="formatearFechaApi(fila.fecha_expediente)">
-              {{ fechaCorta(fila.fecha_expediente) }}
+            <td :title="formatearFechaApi(fila.fecha_finalizado)">
+              {{ fechaCorta(fila.fecha_finalizado) }}
             </td>
 
             <td class="text-end">

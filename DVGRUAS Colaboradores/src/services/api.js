@@ -375,7 +375,7 @@ export const serviciosService = {
   aceptarMes(mes) {
     return apiRequest('/servicios/aceptar-mes', {
       method: 'POST',
-      body: { mes },
+      body: { mes, campoFecha: 'fecha_finalizado' },
     });
   },
 

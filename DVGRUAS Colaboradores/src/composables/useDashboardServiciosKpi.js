@@ -204,8 +204,12 @@ export function useDashboardServiciosKpi() {
   const diasIniciales = diasDelMes(periodo.value);
   const diasMes = ref(diasIniciales);
   const seriesDiariasServicios = ref(Array(diasIniciales).fill(0));
+  const seriesDiariasActividad = ref(Array(diasIniciales).fill(0));
   const seriesDiariasAceptados = ref(Array(diasIniciales).fill(0));
   const seriesDiariasImportes = ref(Array(diasIniciales).fill(0));
+  const seriesDiariasImportesActividad = ref(
+    Array(diasIniciales).fill(0),
+  );
   const distribucionTipos = ref([]);
   const cargando = ref(false);
   const error = ref("");
@@ -294,10 +298,20 @@ export function useDashboardServiciosKpi() {
       )
         ? guardado.seriesDiariasAceptados
         : Array(diasGuardados).fill(0);
+      seriesDiariasActividad.value = Array.isArray(
+        guardado.seriesDiariasActividad,
+      )
+        ? guardado.seriesDiariasActividad
+        : Array(diasGuardados).fill(0);
       seriesDiariasImportes.value = Array.isArray(
         guardado.seriesDiariasImportes,
       )
         ? guardado.seriesDiariasImportes
+        : Array(diasGuardados).fill(0);
+      seriesDiariasImportesActividad.value = Array.isArray(
+        guardado.seriesDiariasImportesActividad,
+      )
+        ? guardado.seriesDiariasImportesActividad
         : Array(diasGuardados).fill(0);
       distribucionTipos.value = Array.isArray(guardado.distribucionTipos)
         ? guardado.distribucionTipos
@@ -332,8 +346,16 @@ export function useDashboardServiciosKpi() {
           resumen.servicios?.aceptados?.porDia,
           dias,
         );
+        const actividadDia = normalizarPorDia(
+          resumen.servicios?.porDiaFinalizado,
+          dias,
+        );
         const importesDia = normalizarPorDia(
           resumen.importes.porDia,
+          dias,
+        );
+        const importesActividadDia = normalizarPorDia(
+          resumen.importes?.porDiaFinalizado,
           dias,
         );
         const serie = esMesActual
@@ -394,8 +416,10 @@ export function useDashboardServiciosKpi() {
           importe: datosImporte,
           diasMes: dias,
           seriesDiariasServicios: serviciosDia,
+          seriesDiariasActividad: actividadDia,
           seriesDiariasAceptados: aceptadosDia,
           seriesDiariasImportes: importesDia,
+          seriesDiariasImportesActividad: importesActividadDia,
           distribucionTipos: Array.isArray(resumen.porTipo)
             ? resumen.porTipo.map((fila) => ({
                 tipo: String(fila?.tipo ?? "-UND-"),
@@ -409,8 +433,10 @@ export function useDashboardServiciosKpi() {
         kpiImporte.value = datosImporte;
         diasMes.value = dias;
         seriesDiariasServicios.value = serviciosDia;
+        seriesDiariasActividad.value = actividadDia;
         seriesDiariasAceptados.value = aceptadosDia;
         seriesDiariasImportes.value = importesDia;
+        seriesDiariasImportesActividad.value = importesActividadDia;
         distribucionTipos.value = resultado.distribucionTipos;
         return resultado;
       }
@@ -489,6 +515,7 @@ export function useDashboardServiciosKpi() {
 
       const dias = diasDelMes(periodoValido);
       const porDia = Array(dias).fill(0);
+      const porDiaActividad = Array(dias).fill(0);
       const porDiaAceptados = Array(dias).fill(0);
 
       validas.forEach((fila) => {
@@ -497,9 +524,18 @@ export function useDashboardServiciosKpi() {
 
         if (dia >= 1 && dia <= dias) {
           porDia[dia - 1] += 1;
+        }
+
+        const fechaFin = String(
+          fila?.fecha_finalizado ?? "",
+        ).slice(0, 10);
+        const diaFin = Number(fechaFin.slice(8, 10));
+
+        if (diaFin >= 1 && diaFin <= dias) {
+          porDiaActividad[diaFin - 1] += 1;
 
           if (esServicioAceptado(fila)) {
-            porDiaAceptados[dia - 1] += 1;
+            porDiaAceptados[diaFin - 1] += 1;
           }
         }
       });
@@ -565,6 +601,7 @@ export function useDashboardServiciosKpi() {
         : [];
 
       const importePorDia = Array(dias).fill(0);
+      const importePorDiaActividad = Array(dias).fill(0);
       let totalImporte = 0;
 
       filasImporte.forEach((fila) => {
@@ -578,6 +615,15 @@ export function useDashboardServiciosKpi() {
         totalImporte += importe;
         if (dia >= 1 && dia <= dias) {
           importePorDia[dia - 1] += importe;
+        }
+
+        const fechaFin = String(
+          fila?.fecha_finalizado ?? "",
+        ).slice(0, 10);
+        const diaFin = Number(fechaFin.slice(8, 10));
+
+        if (diaFin >= 1 && diaFin <= dias) {
+          importePorDiaActividad[diaFin - 1] += importe;
         }
       });
 
@@ -604,8 +650,10 @@ export function useDashboardServiciosKpi() {
         importe: datosImporte,
         diasMes: dias,
         seriesDiariasServicios: porDia,
+        seriesDiariasActividad: porDiaActividad,
         seriesDiariasAceptados: porDiaAceptados,
         seriesDiariasImportes: importePorDia,
+        seriesDiariasImportesActividad: importePorDiaActividad,
         distribucionTipos: distribucion,
       };
       cache.set(clave, resultado);
@@ -613,8 +661,10 @@ export function useDashboardServiciosKpi() {
       kpiImporte.value = datosImporte;
       diasMes.value = dias;
       seriesDiariasServicios.value = porDia;
+      seriesDiariasActividad.value = porDiaActividad;
       seriesDiariasAceptados.value = porDiaAceptados;
       seriesDiariasImportes.value = importePorDia;
+      seriesDiariasImportesActividad.value = importePorDiaActividad;
       distribucionTipos.value = distribucion;
       return resultado;
     } catch (err) {
@@ -626,16 +676,21 @@ export function useDashboardServiciosKpi() {
       kpiImporte.value = kpiImporteVacio(periodoValido, sinPermisoImporte());
       diasMes.value = diasError;
       seriesDiariasServicios.value = Array(diasError).fill(0);
+      seriesDiariasActividad.value = Array(diasError).fill(0);
       seriesDiariasAceptados.value = Array(diasError).fill(0);
       seriesDiariasImportes.value = Array(diasError).fill(0);
+      seriesDiariasImportesActividad.value = Array(diasError).fill(0);
       distribucionTipos.value = [];
       return {
         kpi: kpi.value,
         importe: kpiImporte.value,
         diasMes: diasError,
         seriesDiariasServicios: seriesDiariasServicios.value,
+        seriesDiariasActividad: seriesDiariasActividad.value,
         seriesDiariasAceptados: seriesDiariasAceptados.value,
         seriesDiariasImportes: seriesDiariasImportes.value,
+        seriesDiariasImportesActividad:
+          seriesDiariasImportesActividad.value,
         distribucionTipos: [],
       };
     } finally {
@@ -653,8 +708,10 @@ export function useDashboardServiciosKpi() {
     kpiImporte,
     diasMes,
     seriesDiariasServicios,
+    seriesDiariasActividad,
     seriesDiariasAceptados,
     seriesDiariasImportes,
+    seriesDiariasImportesActividad,
     distribucionTipos,
     distribucionGrafico,
     cargando,

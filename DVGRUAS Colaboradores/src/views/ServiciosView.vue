@@ -1156,8 +1156,8 @@ async function aceptarMesCompleto() {
 
   const aceptado = await confirm({
     icon: 'question',
-    title: `¿Aceptar todos los servicios de ${etiquetaMes(mes)}?`,
-    html: `Se aceptarán los servicios del mes <strong>${etiquetaMes(
+    title: `¿Aceptar todos los servicios finalizados en ${etiquetaMes(mes)}?`,
+    html: `Se aceptarán los servicios finalizados en <strong>${etiquetaMes(
       mes,
     )}</strong> que aún no tengan aceptación. Los estados ACEPT, ANUL y FACTU se omitirán. El resto de filtros no se aplica a esta acción.`,
     confirmText: 'Sí, aceptar mes',

@@ -258,9 +258,10 @@ cargado desde los assets de la plantilla.
   icono configurado en `config.iconos_clientes`; si no existe, un círculo con
   las dos iniciales del cliente.
 - **Columnas**: Expediente, Cliente (`servicios.cliente`), Matrícula, Usuario,
-  Resultado, Estado, Fecha, Cantidad (`servicios.cantidad`), Valor fijo, Kms /
-  valor (importe y kms), Importe (`valor_servicio_col`) y Tarifa. Tarifa
-  muestra el código (`dnf`) y la descripción en el `title`. Si
+  Resultado, Estado, Fecha fin (`fecha_finalizado`), Cantidad
+  (`servicios.cantidad`), Valor fijo, Kms / valor (importe y kms), Importe
+  (`valor_servicio_col`) y Tarifa. Tarifa muestra el código (`dnf`) y la
+  descripción en el `title`. Si
   `user.options.ver_valor_servicio` es `false`, la columna Importe se oculta.
   Los códigos se traducen con `resultados`, `servicio-estados` y
   `def-admitidas`; si no cruzan: `-UND-`, `-Sin estado-` y `-Desc-`.
@@ -346,8 +347,10 @@ cargado desde los assets de la plantilla.
   `otros_parametros.aceptacion`.
 - **Gestionar**: desplegable con Aceptar seleccionados, Aceptar mes completo,
   Anular seleccionados y Calcular/tarificar. Aceptar mes completo solo para
-  ADMIN (`config.servicios.aceptacionMasiva.roles`), con el filtro **Mes / año**
-  y `POST /servicios/aceptar-mes`; incluye copias y PLUS y omite ACEPT/ANUL/FACTU.
+  ADMIN (`config.servicios.aceptacionMasiva.roles`), con el filtro **Mes / año de
+  finalización** y `POST /servicios/aceptar-mes` con
+  `campoFecha: "fecha_finalizado"`; incluye copias y PLUS y omite
+  ACEPT/ANUL/FACTU.
 - **Detalle**: edición de Cantidad (cada fila, incluida la copia, con su propia
   cantidad y siempre vía `PATCH /servicios/:id`), usuario ejecutor con nombre,
   validación de importes y sección **Importes Kilómetros** cuando el servicio
@@ -430,24 +433,26 @@ diario. El KPI
 **Importe generado** usa el mismo periodo y suma `valor_real + valor_kms` para
 ADMIN o `valor_servicio` para el resto, según `config.panel.importes`.
 **Actividad mensual** ocupa la última fila a ancho completo y muestra las
-barras de servicios e importes de un año seleccionable, con los mismos filtros
-de rol y validación; los colores, años hacia atrás y aviso de validación se
+barras de servicios e importes de un año seleccionable, agrupadas por
+`fecha_finalizado`; los colores, años hacia atrás y aviso de validación se
 configuran en `config.panel.actividad`. Sus datos se piden solo cuando la card
 entra en pantalla (IntersectionObserver); hasta entonces muestra el placeholder
 «Desliza para cargar la actividad».
 **Actividad diaria** ocupa una fila completa con `col-12` y usa el mismo
-mes/año que los KPI y sus series diarias completas del mes, con etiquetas de
-día cada 2 posiciones. Añade la barra verde **Aceptados**, que cuenta los
-servicios con `otros_parametros.aceptacion` y aplica el mismo alcance por rol.
-El color se configura en `config.panel.actividad.colores.aceptados`.
+mes/año que los KPI y sus series diarias completas del mes por
+`fecha_finalizado`, con etiquetas de día cada 2 posiciones. Añade la barra
+verde **Aceptados**, que cuenta los servicios con `otros_parametros.aceptacion`
+y aplica el mismo alcance por rol. El color se configura en
+`config.panel.actividad.colores.aceptados`.
 **Servicios recientes** muestra los 6 últimos servicios reales, con carga
 diferida al entrar en pantalla y caché de sesión; excluye PLUS y aplica el
 alcance por rol. **Servicios por día** usa el mes/año de los KPI y muestra
-fecha/cantidad de los días con servicios, con scroll de 6 filas.
+fecha/cantidad de los días de finalización con servicios, con scroll de 6 filas.
 **Distribución por tipo** comparte el mes/año de los KPI, cuenta servicios por
-`tipo_servicio` (incluye ANUL, excluye PLUS) y muestra un donut con el top 7
-más "Otros"; los colores y el máximo de segmentos se configuran en
-`config.panel.distribucion`. La leyenda muestra `Código (cantidad)`.
+`tipo_servicio` según `fecha_finalizado` (incluye ANUL, excluye PLUS) y muestra
+un donut con el top 7 más "Otros"; los colores y el máximo de segmentos se
+configuran en `config.panel.distribucion`. La leyenda muestra
+`Código (cantidad)`.
 El Panel usa los endpoints agregados `/dashboard/actividad-mensual` y
 `/dashboard/resumen-mes`, con fallback a `GET /servicios` mientras no existan.
 La configuración del Panel llega en `user.dashboardPanel` dentro de

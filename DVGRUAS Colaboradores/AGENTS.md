@@ -170,7 +170,9 @@ Login real contra la tabla `usuarios`:
 
 - Listado: `GET /servicios` con paginación (`50/100/200`) y filtros por
   expediente, id interno, matrícula, fechas, mes, usuario, resultado, estado y
-  cliente. Los filtros viven en un modal (`ServiciosFiltersModal.vue`) y el
+  cliente. Los filtros de fecha usan `fecha_finalizado` mediante `mes_fin`,
+  `desde_fin` y `hasta_fin`; `mes`, `desde` y `hasta` quedan para los KPI y
+  cálculos por expediente. El orden por defecto es `fecha_finalizado DESC`. Los filtros viven en un modal (`ServiciosFiltersModal.vue`) y el
   botón **Filtros** muestra un punto rojo cuando hay alguno aplicado. La toolbar
   tiene búsqueda rápida con debounce que envía `q` (OR de expediente y
   matrícula). Los filtros de Usuario y Resultado usan `Select2Input.vue`
@@ -185,8 +187,8 @@ Login real contra la tabla `usuarios`:
 - Columnas: Expediente, Cliente (`servicios.cliente`, con icono de
   `config.iconos_clientes` y fallback circular de iniciales), Matrícula,
   Usuario (`usuario_id`), Resultado,
-  Estado, Fecha, Cantidad (`servicios.cantidad`), Valor fijo, Kms / valor,
-  Importe (`valor_servicio_col`, oculto si
+  Estado, Fecha fin (`fecha_finalizado`), Cantidad (`servicios.cantidad`),
+  Valor fijo, Kms / valor, Importe (`valor_servicio_col`, oculto si
   `user.options.ver_valor_servicio === false`), Tarifa y Detalles. Tarifa
   muestra el código (`dnf`) y la descripción completa en el `title`. Los cruces
   usan `resultados`, `servicio-estados` y `def-admitidas`.
@@ -259,7 +261,8 @@ Login real contra la tabla `usuarios`:
 - **Gestionar**: desplegable que agrupa Aceptar seleccionados, Aceptar mes
   completo, Anular seleccionados y Calcular/tarificar. Aceptar mes completo
   solo se muestra a los roles de `config.servicios.aceptacionMasiva.roles`
-  (ADMIN), usa el filtro **Mes / año** y llama a `POST /servicios/aceptar-mes`.
+  (ADMIN), usa el filtro **Mes / año de finalización** y llama a
+  `POST /servicios/aceptar-mes` con `campoFecha: "fecha_finalizado"`.
 - **Detalle**: usuario ejecutor con nombre, edición de cantidad (cada fila,
   incluida la copia, con su propia `cantidad`; siempre `PATCH /servicios/:id`),
   sección **Importes Kilómetros** visible cuando existe
@@ -397,13 +400,14 @@ suma campos de `config.panel.importes.camposPorRol` (ADMIN: `valor_real` +
 el año completo, muestra barras de servicios e importes, permite cambiar de año
 y usa `config.panel.actividad` para colores, años disponibles y aviso de
 validación. **Actividad diaria** usa el mismo mes/año que los KPI, sus series
-diarias completas del mes y el mismo modal de periodo; las etiquetas del eje X
-se muestran cada 2 días. **Servicios recientes** muestra los 6 últimos servicios
-reales al hacer scroll hasta la card (IntersectionObserver + caché de sesión):
-ADMIN todos, COOR propios y copias, resto solo los suyos; excluye PLUS.
-**Servicios por día** reutiliza la serie diaria de los KPI y muestra una tabla
-Fecha/Cantidad solo con días de servicio, orden descendente y scroll.
-**Distribución por tipo** usa `resumen-mes.porTipo`, comparte el modal de
+diarias completas del mes calculadas por `fecha_finalizado` y el mismo modal de
+periodo; las etiquetas del eje X se muestran cada 2 días. **Servicios recientes**
+muestra los 6 últimos servicios reales al hacer scroll hasta la card
+(IntersectionObserver + caché de sesión): ADMIN todos, COOR propios y copias,
+resto solo los suyos; excluye PLUS. **Servicios por día** reutiliza la serie
+diaria de actividad finalizada y muestra una tabla Fecha/Cantidad solo con días
+de servicio, orden descendente y scroll. **Distribución por tipo** usa
+`resumen-mes.porTipo` calculado por `fecha_finalizado`, comparte el modal de
 periodo y pinta un donut Morris con el top 7 más «Otros»; incluye ANUL, excluye
 PLUS y respeta el alcance por rol. La paleta y el máximo de segmentos salen de
 `config.panel.distribucion`. La leyenda muestra `Código (cantidad)`.

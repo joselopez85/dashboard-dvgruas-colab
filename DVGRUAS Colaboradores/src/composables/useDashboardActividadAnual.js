@@ -41,7 +41,7 @@ function listaCampos(valor) {
     .filter(Boolean);
 }
 
-/** Índice de mes (0-11) a partir de `fecha_expediente`. */
+/** Índice de mes (0-11) a partir de `fecha_finalizado`. */
 function indiceMes(fecha) {
   const texto = String(fecha ?? '').slice(0, 10);
   const mes = Number(texto.slice(5, 7));
@@ -170,8 +170,8 @@ export function useDashboardActividadAnual() {
       );
       const incluirCopias = rolesIncluirCopias.has(rol);
       const filtrosBase = {
-        desde: `${anioValido}-01-01 00:00:00`,
-        hasta: `${anioValido}-12-31 23:59:59`,
+        desde_fin: `${anioValido}-01-01 00:00:00`,
+        hasta_fin: `${anioValido}-12-31 23:59:59`,
         limite: LIMITE_API,
       };
 
@@ -201,7 +201,7 @@ export function useDashboardActividadAnual() {
       const importes = Array(12).fill(0);
 
       filas.forEach((fila) => {
-        const mes = indiceMes(fila?.fecha_expediente);
+        const mes = indiceMes(fila?.fecha_finalizado);
         const estado = String(
           fila?.estado_servicio ?? '',
         ).toUpperCase();
@@ -245,7 +245,7 @@ export function useDashboardActividadAnual() {
         );
 
         filas.forEach((fila) => {
-          const mes = indiceMes(fila?.fecha_expediente);
+          const mes = indiceMes(fila?.fecha_finalizado);
           const estado = String(
             fila?.estado_servicio ?? '',
           ).toUpperCase();

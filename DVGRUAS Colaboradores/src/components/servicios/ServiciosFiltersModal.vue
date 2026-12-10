@@ -105,7 +105,8 @@ function aplicar() {
     }
 
     if (diferencia > 0) {
-      error.value = 'La fecha fin no puede ser anterior a la fecha inicio.';
+      error.value =
+        'La fecha fin hasta no puede ser anterior a la fecha fin desde.';
       return;
     }
   }
@@ -244,7 +245,7 @@ function aplicar() {
         <DatepickerInput
           id="dv-filtro-desde"
           :model-value="borrador.desde"
-          label="Fecha inicio"
+          label="Fecha fin desde"
           @update:model-value="alCambiarDesde"
         />
       </div>
@@ -253,14 +254,16 @@ function aplicar() {
         <DatepickerInput
           id="dv-filtro-hasta"
           :model-value="borrador.hasta"
-          label="Fecha fin"
+          label="Fecha fin hasta"
           @update:model-value="alCambiarHasta"
         />
       </div>
 
       <div class="col-md-6">
         <div class="form-group">
-          <label class="col-form-label" for="dv-filtro-mes">Mes / año</label>
+          <label class="col-form-label" for="dv-filtro-mes">
+            Mes / año de finalización
+          </label>
           <input
             id="dv-filtro-mes"
             class="form-control"
@@ -269,7 +272,7 @@ function aplicar() {
             @input="alCambiarMes($event.target.value)"
           />
           <small class="form-text text-muted">
-            Si eliges un mes, se ignoran las fechas de inicio y fin.
+            Si eliges un mes de finalización, se ignoran las fechas de fin.
           </small>
         </div>
       </div>

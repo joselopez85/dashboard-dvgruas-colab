@@ -644,13 +644,13 @@ export function filtrosAParametros(filtros, pagina, limite) {
   };
 
   if (filtros.mes) {
-    parametros.mes = filtros.mes;
+    parametros.mes_fin = filtros.mes;
   } else {
     const desde = fechaCortaAApi(filtros.desde);
     const hasta = fechaCortaAApi(filtros.hasta);
 
-    if (desde) parametros.desde = `${desde} 00:00:00`;
-    if (hasta) parametros.hasta = `${hasta} 23:59:59`;
+    if (desde) parametros.desde_fin = `${desde} 00:00:00`;
+    if (hasta) parametros.hasta_fin = `${hasta} 23:59:59`;
   }
 
   return parametros;
