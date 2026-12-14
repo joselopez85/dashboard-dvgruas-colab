@@ -17,8 +17,8 @@ plantilla Admiro. La API real se desarrollará después en
   `/cambiar-password`.
 - Rutas del dashboard protegidas y menú filtrado por
   `user.permissions.menu_access`.
-- Pantalla `/workers` con Extractor, Calculador y Tarificador: modal de filtros,
-  ejecución, cancelación y logs en vivo (SSE + fallback a polling).
+- Pantalla `/workers` con Extractor, Resolver, Calculador y Tarificador: modal
+  de filtros, ejecución, cancelación y logs en vivo (SSE + fallback a polling).
 - Pantalla `/servicios`: listado paginado con filtros, alta, edición, anulación y
   acciones de cálculo/tarificación. Las copias de coordinador son filas normales
   del listado, marcadas con la etiqueta **COPIA**.
@@ -192,6 +192,10 @@ cookie de sesión (`credentials: 'include'`) y `Authorization: Bearer`.
 - `ensureSession()` valida el token con `GET /auth/me` antes de navegar.
 - El menú lateral filtra los items con `access` según
   `user.permissions.menu_access`. La ruta `/workers` exige `workers`.
+- En pantallas `<1200px` el menú lateral arranca oculto y se oculta solo al
+  pulsar cualquier opción (también con el fondo oscuro o al navegar). La clase
+  `sidebar-open` de la plantilla significa *oculto*, por eso el estado de
+  `useSidebar` se llama `sidebarOculto`.
 - Rate limit: lo aplica la API (login 10/15 min; solicitudes 5/h).
 - `POST /auth/solicitar-acceso` devuelve `yaTienePassword`. Si es `true`, la API
   no regenera la contraseña y `/recibir-password` bloquea el botón y enlaza a
@@ -224,8 +228,15 @@ y se pulsa **► Ejecutar**:
 | Worker | Filtros | Job |
 |---|---|---|
 | Extractor | Plataforma o **Todas las plataformas activas** + fecha inicio/fin (`dd-mm-yyyy`, hoy por defecto) | `extractor:<plataforma>` o `extractor:all` |
+| Resolver | Sin filtros (solo explicación) | `resolver-tipo-vhc` y después `resolver-puntos-recorrido` |
 | Calculador | Cliente auto-calculable (o todos) | `calculadora` |
-| Tarificador | Checkbox “Coordinador?” | `tarificador` |
+| Tarificador | Sin filtros | `tarificador` |
+
+El **Resolver** lanza los dos jobs en secuencia desde el frontend
+(`startWorkerSequence`): primero el tipo de vehículo y después los puntos de
+recorrido, cada uno con su propio job y lock. Si el primero falla, el segundo no
+se ejecuta. Los logs se muestran en vivo, separados por paso, y el modal indica
+«Paso X de Y» con el estado del paso en curso.
 
 Mientras se ejecuta, el botón pasa a **Cancelar ejecución**; cerrar el modal
 pide confirmación y cancela. `extractor:all` ejecuta las plataformas en
@@ -234,9 +245,13 @@ secuencia con un único lock y un único job. Los logs aparecen en el mismo moda
 - SSE: `GET /jobs/:id/stream` con cookie de sesión.
 - Fallback: polling cada 1,5 s con `Authorization: Bearer` si el SSE no
   entrega datos en 5 s.
-- Estados: ejecutando, completado, error y cancelado. `conflicto` solo aparece
+- States: ejecutando, completado, error y cancelado. `conflicto` solo aparece
   en jobs antiguos: el backend actual rechaza el lanzamiento con
   `409 LOCK_OCUPADO` antes de crear el job.
+
+Al terminar, el servidor cierra el SSE con `res.end()`. El store espera antes de
+cerrar el `EventSource` para evitar que el proxy de desarrollo registre
+`ECONNRESET`; ese error es esperado y también se silencia en `vite.config.js`.
 
 Todos los avisos y confirmaciones usan SweetAlert2 (`src/composables/useSwal.js`),
 cargado desde los assets de la plantilla.
@@ -250,6 +265,10 @@ cargado desde los assets de la plantilla.
 `/servicios` sustituye el listado de ejemplo por la API real. Se muestra con
 `menu_access` `services` o `coord_services`.
 
+- **Toolbar flotante**: la toolbar de `/servicios` se queda sticky arriba al
+  perder de vista su posición, con un botón para ocultarla. Oculta, aparece un
+  botón circular fijo abajo a la derecha (a la izquierda de «Volver arriba»)
+  para recuperarla. Al volver al inicio se restablece.
 - **Listado**: `GET /servicios` con paginación de 50/100/200 y filtros en modal
   por expediente, id interno, matrícula, rango de fechas, mes, usuario,
   resultado, estado y cliente. Usuario y Resultado usan Select2 con buscador.
@@ -259,9 +278,13 @@ cargado desde los assets de la plantilla.
   las dos iniciales del cliente.
 - **Columnas**: Expediente, Cliente (`servicios.cliente`), Matrícula, Usuario,
   Resultado, Estado, Fecha fin (`fecha_finalizado`), Cantidad
-  (`servicios.cantidad`), Valor fijo, Kms / valor (importe y kms), Importe
-  (`valor_servicio_col`) y Tarifa. Tarifa muestra el código (`dnf`) y la
-  descripción en el `title`. Si
+  (`servicios.cantidad`), **VR. REAL** (`valor_real + valor_kms`, solo para los
+  roles configurados con `ver_valor_real`; en PLUS muestra `─`), Valor fijo,
+  Kms / valor (importe y kms), Importe (`valor_servicio_col`) y Tarifa. Tarifa
+  muestra el código (`dnf`) y la descripción en el `title`. Las columnas
+  **Cantidad**, **Valor fijo** y **Kms / valor** se ocultan completas según la
+  tarifa del usuario autenticado en
+  `tablaServicios.<columna>.ocultarEnTarifasUsuarios`. Si
   `user.options.ver_valor_servicio` es `false`, la columna Importe se oculta.
   Los códigos se traducen con `resultados`, `servicio-estados` y
   `def-admitidas`; si no cruzan: `-UND-`, `-Sin estado-` y `-Desc-`.
@@ -279,6 +302,9 @@ cargado desde los assets de la plantilla.
 - **Color por estado**: el texto de toda la fila usa
   `servicio_estados.opciones.color`. Sin estado o sin color se usa
   `var(--dv-primary)`.
+- **Fondos por estado**: filas `ACEPT` en amarillo claro (`--dv-acept-bg`) y
+  `FACTU` en lila claro (`--dv-factu-bg`), con hover propio y variantes de modo
+  oscuro; la selección manda sobre ellos.
 - **Servicios validados**: las filas con `otros_parametros.validacion` usan el
   fondo `var(--dv-validated-bg)` (`#e5fcf6`); la selección conserva su color. El
   guiño solo anima el `box-shadow` y vuelve al fondo que tuviera la fila.
@@ -321,10 +347,10 @@ cargado desde los assets de la plantilla.
   tabla los marca **PLUS** y oculta Duplicar, Acciones y Re-tarificar; se anulan
   y recuperan con normalidad.
 - **Columnas principales**: incluye Cantidad, Valor fijo y la columna Kms /
-  valor, ordenadas por `id` descendente. Expediente y Cliente quedan fijas al
-  hacer scroll horizontal solo en escritorio; se recortan a 15 caracteres
-  (12 + `...`) y muestran completos en tooltip al clic; el usuario muestra su
-  nombre también al clic.
+  valor, ordenadas por `fecha_finalizado` descendente. Expediente y Cliente
+  quedan fijas al hacer scroll horizontal solo en escritorio; se recortan a 15
+  caracteres (12 + `...`) y muestran completos en tooltip al clic; el usuario
+  muestra su nombre también al clic.
 - **Exportar**: botón visible para cualquier usuario autenticado. Exporta el
   listado filtrado a CSV o XLSX con las columnas visibles y respetando los
   importes ocultos. Si hay más de 1.000 registros, avisa y descarga por bloques
@@ -346,11 +372,40 @@ cargado desde los assets de la plantilla.
   validación). Los no elegibles se omiten y se reportan. Cada aceptación guarda
   `otros_parametros.aceptacion`.
 - **Gestionar**: desplegable con Aceptar seleccionados, Aceptar mes completo,
-  Anular seleccionados y Calcular/tarificar. Aceptar mes completo solo para
-  ADMIN (`config.servicios.aceptacionMasiva.roles`), con el filtro **Mes / año de
-  finalización** y `POST /servicios/aceptar-mes` con
+  Anular seleccionados, Calcular/tarificar, Resúmenes y Facturar. Aceptar mes completo solo
+  para ADMIN (`config.servicios.aceptacionMasiva.roles`), con el filtro **Mes /
+  año de finalización** y `POST /servicios/aceptar-mes` con
   `campoFecha: "fecha_finalizado"`; incluye copias y PLUS y omite
   ACEPT/ANUL/FACTU.
+- **Resúmenes**: modal con **Fecha fin desde/hasta** (defecto día 1 → hoy) y
+  **Usuario** (ADMIN cualquiera o todos; COOR su usuario y los de
+  `user.options.employees`; resto sin campo). Llama a `GET /servicios/resumen`
+  por `fecha_finalizado` y abre otro modal con los totales (efectivos,
+  anulados, PLUS y total) y el desglose por tipo (incluye PLUS) con el detalle
+  `CÓDIGO - Nombre`. La columna **Cantidad** suma `servicios.cantidad` (con
+  decimales y negativos, 2 decimales) en ambas tablas. Las filas son 4 px más
+  bajas y las pares usan `config.servicios.resumenes.filaParColor` (y
+  `filaParColorOscuro` en modo oscuro). Los importes solo suman
+  servicios validados cuando su
+  propietario está en `rolesNecesitanValidacionParaVerImporte`, con aviso en el
+  modal. La tabla incluye los PLUS por defecto
+  (`config.servicios.resumenes.incluirPlusPorTipo`). Los tipos y el catch-all
+  «Otros tipos» se configuran en `config.servicios.resumenes`. Incluye
+  **Exportar a Excel** con dos hojas.
+- **Facturar** (`config.servicios.facturacion`): opción de Gestionar para
+  `rolesPuedenFacturar` (ADMIN). Modal con **Fecha fin desde/hasta**, **Usuario**
+  (sin usuarios ADMIN) y **Número de factura o pago** con generador mágico.
+  Llama a `POST /servicios/facturar` (rango por `fecha_finalizado`, estado `ACEPT`,
+  `en_factura` no true, propietario fuera de `rolesExcluirPropietario`; incluye
+  PLUS y copias) y muestra un resumen con afectados, usuario,
+  rango y alertas. El número va en `otros_parametros.facturacion.numero`;
+  `en_factura = true` actúa de marca. Hace guiño a las filas afectadas.
+- **Facturación individual**: el detalle de un servicio `FACTU` muestra la franja
+  «Servicio facturado / pagado» y la sección **Pagos** con el número y un icono
+  de edición; si aún no está facturado y está en `ACEPT` sin `en_factura`,
+  aparece **Facturar**. Ambos modales confirman con SweetAlert, hacen
+  `PATCH /servicios/:id`, sobrescriben `otros_parametros.facturacion` (número,
+  usuario y fecha) y mantienen el detalle abierto.
 - **Detalle**: edición de Cantidad (cada fila, incluida la copia, con su propia
   cantidad y siempre vía `PATCH /servicios/:id`), usuario ejecutor con nombre,
   validación de importes y sección **Importes Kilómetros** cuando el servicio
@@ -363,9 +418,19 @@ cargado desde los assets de la plantilla.
   `{ valor_servicio }`.
 - **Re-tarificar**: botón del detalle visible con `tarifica_servicios`; se
   oculta si el estado está en
-  `importes.ocultarBotonRetarificarEstadoServicio` (hoy `SINCA`, `CALCU`) y
-  ejecuta `/servicios/tarificar-servicio` con `forzar=true` sobre el
-  `id_servicio` de la fila.
+  `importes.ocultarBotonRetarificarEstadoServicio` (hoy `SINCA`, `CALCU`) o si
+  el importe está validado y
+  `importes.ocultarIconosEdicionImportesYOtrosSiEsValidado` es `true`; ejecuta
+  `/servicios/tarificar-servicio` con `forzar=true` sobre el `id_servicio`.
+- **Edición bloqueada por validación**: si
+  `importes.ocultarIconosEdicionImportesYOtrosSiEsValidado` es `true`, un
+  servicio validado oculta los iconos de Cantidad, Valor del servicio y Kms por
+  ruta, además de Re-tarificar. Vuelven al usar **Retroceder validación**.
+- **Retroceder validación**: botón del detalle visible para
+  `btnRetrocederImportesAceptados.soloVisibleParaRolesUsuarios` cuando el
+  importe está validado. Doble confirmación, elimina
+  `otros_parametros.validacion`, vuelve a `regresarEstado` (`CONFR`) y mantiene
+  abierto el detalle para editar los importes.
 - **Auto-tarificación**: si al guardar un campo de `cambiosEn` (hoy Cantidad) la
   tarifa del propietario está en `soloEnTarifas`, se ejecuta
   `/servicios/tarificar-servicio` con `forzar`. El modal se cierra y se avisa;
@@ -378,6 +443,10 @@ cargado desde los assets de la plantilla.
   el importe está validado; también añadir comentarios internos privados del
   autor. Al aceptar se guarda `otros_parametros.aceptacion` con
   `fecha_aceptacion` y `usuario_aceptador`.
+- **Aceptar forzado**: botón del detalle para `btnAceptarServicioForzado`
+  (ADMIN) que acepta el servicio en nombre de su propietario. Solo aparece si
+  el servicio tiene `otros_parametros.validacion`, pide dos confirmaciones y
+  usa el mismo `POST /servicios/:id/aceptar`.
 - **Origen remoto**: en el detalle, visible para
   `config.servicios.btnDetalleRemotoVisibleRoles` (hoy ADMIN) si la plataforma
   está en `panel.otros.plataformasConAPIExtraccion`. Consulta
@@ -386,8 +455,9 @@ cargado desde los assets de la plantilla.
 - **Guiño**: al crear, editar o aceptar, la fila se resalta en pastel ~1,2 s.
   Los cambios de cantidad, kms y validar importes dentro del detalle lanzan el
   guiño al cerrar el modal.
-- **Anular**: no hay borrado físico; se hace `PATCH estado_servicio='ANUL'` con
-  confirmación. Los estados de
+- **Anular**: no hay borrado físico; se hace
+  `PATCH estado_servicio='ANUL'` y se eliminan `otros_parametros.aceptacion` y
+  `otros_parametros.validacion` con confirmación. Los estados de
   `config.servicios.btnRecuperarServicios.soloEstadosServicio` ocultan Editar y
   muestran **Recuperar**, que confirma y pasa el servicio a
   `btnRecuperarServicios.regresarEstado` con `PATCH /servicios/:id`. Si
@@ -396,13 +466,15 @@ cargado desde los assets de la plantilla.
   (original o copia) es independiente; no se propagan estados.
 - **Selección**: se marca con el checkbox o haciendo clic en cualquier parte de
   la fila. La cabecera selecciona toda la página.
-- **Acciones**: Calcular y Tarificar los servicios seleccionados en bucle con
-  `forzar=true`. Requieren `calcula_servicios` / `tarifica_servicios` y muestran
-  el progreso, el resultado por servicio y los registros del proceso (mismo
-  componente que Workers). El resumen incluye `con_error`,
-  `pendientes_tipo_vhc` y `omitidos`; los servicios con `con_error > 0` se marcan
-  como fallidos. Al cerrar, refresca la tabla, conserva la selección y hace el
-  guiño en las filas procesadas.
+- **Acciones**: **Resolver** (tipo de vehículo y después puntos de recorrido),
+  **Calcular** y **Tarificar** los servicios seleccionados en bucle. Resolver
+  reutiliza `calcula_servicios`; calcular y tarificar exigen
+  `calcula_servicios` / `tarifica_servicios` y usan `forzar=true`. Muestran el
+  progreso, el resultado por servicio (los datos sin resolver salen como **OK
+  con aviso**) y los registros del proceso (mismo componente que Workers). El
+  resumen incluye `con_error`, `pendientes_tipo_vhc` y `omitidos`; los servicios
+  con `con_error > 0` se marcan como fallidos. Al cerrar, refresca la tabla,
+  conserva la selección y hace el guiño en las filas procesadas.
 
 Todos los modales comparten `ModalShell.vue` (o replican su comportamiento en
 Workers), con backdrop desenfocado (`backdrop-filter`), cierre con Escape,
@@ -425,12 +497,15 @@ Los datos de ejemplo están en `src/data/dashboard.mock.js`. Los gráficos se
 inicializan con `useDashboardCharts.js`, que carga las librerías de la plantilla
 solo cuando se monta el dashboard. El título visible se elige
 desde `config.panel.titulo` según el rol del usuario autenticado. El KPI
-**Servicios realizados** consulta el mes seleccionado, excluye PLUS y los
-estados de `config.panel.servicios.excluirEstados`, y permite cambiar mes/año
-desde un modal. Los COOR incluyen sus copias según
+**Servicios realizados** cuenta el mes seleccionado por
+`config.panel.servicios.campoFechaKpi` (hoy `fecha_finalizado`; los servicios sin
+finalizar no cuentan), excluye PLUS y los estados de
+`config.panel.servicios.excluirEstados`, y permite cambiar mes/año desde un
+modal. Los COOR incluyen sus copias según
 `config.panel.servicios.rolesIncluirCopias`. Muestra el total y el promedio
 diario. El KPI
-**Importe generado** usa el mismo periodo y suma `valor_real + valor_kms` para
+**Importe generado** usa el mismo periodo y campo de fecha configurable
+(`config.panel.importes.campoFechaKpi`) y suma `valor_real + valor_kms` para
 ADMIN o `valor_servicio` para el resto, según `config.panel.importes`.
 **Actividad mensual** ocupa la última fila a ancho completo y muestra las
 barras de servicios e importes de un año seleccionable, agrupadas por

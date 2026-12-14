@@ -29,6 +29,26 @@ const cerrarModal = useModalClose(shell, emit);
 const total = computed(() => props.filas.length);
 const puedeCalcular = computed(() => props.permisos.calcula === true);
 const puedeTarificar = computed(() => props.permisos.tarifica === true);
+const puedeResolver = computed(() => props.permisos.calcula === true);
+
+/** Etiquetas y textos por acción. */
+const ETIQUETAS_ACCION = {
+  resolver: {
+    boton: 'Resolver',
+    gerundio: 'Resolviendo',
+    confirmar: 'resolver',
+  },
+  calcular: {
+    boton: 'Calcular',
+    gerundio: 'Calculando',
+    confirmar: 'calcular',
+  },
+  tarificar: {
+    boton: 'Tarificar',
+    gerundio: 'Tarificando',
+    confirmar: 'tarificar',
+  },
+};
 const porcentaje = computed(() =>
   total.value === 0 ? 0 : Math.round((actual.value / total.value) * 100),
 );
@@ -56,12 +76,33 @@ function registrar(linea) {
   registros.value.push(`[${hora}] ${linea}`);
 }
 
-function detalleResultado(tipo, respuesta) {
+function analizarResultado(tipo, respuesta) {
   const resumen = respuesta?.resultado ?? {};
+  const conError = Number(resumen.con_error ?? 0);
+
+  if (tipo === 'resolver') {
+    const tipoVhc = resumen.tipo_vhc ?? {};
+    const puntos = resumen.puntos ?? {};
+    const sinResolverTipo = Number(tipoVhc.noResueltos ?? 0);
+    const sinResolverPuntos = Number(puntos.noResueltos ?? 0);
+    const partes = [
+      `tipo VHC: ${tipoVhc.total ?? '-'} servicio(s), ${sinResolverTipo} sin resolver`,
+      `puntos: ${puntos.actualizados ?? '-'} actualizados, ${sinResolverPuntos} sin resolver`,
+    ];
+
+    if (tipoVhc.iaLlamadas) partes.push(`${tipoVhc.iaLlamadas} IA`);
+    if (conError) partes.push(`${conError} con error`);
+
+    return {
+      detalle: partes.join(' · '),
+      conError,
+      aviso: sinResolverTipo > 0 || sinResolverPuntos > 0,
+    };
+  }
 
   if (tipo === 'calcular') {
-    const totalResultado = resumen.total ?? '—';
-    const actualizados = resumen.actualizados ?? '—';
+    const totalResultado = resumen.total ?? '-';
+    const actualizados = resumen.actualizados ?? '-';
     const partes = [`${actualizados}/${totalResultado} actualizados`];
 
     if (resumen.incidencias) partes.push(`${resumen.incidencias} incidencias`);
@@ -70,32 +111,37 @@ function detalleResultado(tipo, respuesta) {
       partes.push(`${resumen.pendientes_tipo_vhc} pendientes de tipo VHC`);
     }
 
-    return partes.join(', ');
+    return { detalle: partes.join(', '), conError, aviso: false };
   }
 
-  const totalResultado = resumen.total ?? '—';
-  const tarificados = resumen.tarificados ?? '—';
+  const totalResultado = resumen.total ?? '-';
+  const tarificados = resumen.tarificados ?? '-';
   const partes = [`${tarificados}/${totalResultado} tarificados`];
 
   if (resumen.omitidos) partes.push(`${resumen.omitidos} omitidos`);
   if (resumen.con_error) partes.push(`${resumen.con_error} con error`);
 
-  return partes.join(', ');
+  return { detalle: partes.join(', '), conError, aviso: false };
 }
 
 async function ejecutar(tipo) {
   if (ejecutando.value || total.value === 0) return;
+  if (tipo === 'resolver' && !puedeResolver.value) return;
   if (tipo === 'calcular' && !puedeCalcular.value) return;
   if (tipo === 'tarificar' && !puedeTarificar.value) return;
 
-  const etiqueta = tipo === 'calcular' ? 'calcular' : 'tarificar';
+  const meta = ETIQUETAS_ACCION[tipo];
+  const texto =
+    tipo === 'resolver'
+      ? 'Se resolverá el tipo de vehículo y los puntos de recorrido de cada servicio, en orden. No calcula ni tarifica.'
+      : 'Se ejecutará el proceso en bucle con forzar=true y se mostrará el resultado de cada servicio.';
   const aceptado = await confirm({
     icon: 'question',
-    title: `¿${tipo === 'calcular' ? 'Calcular' : 'Tarificar'} ${total.value} servicio${
+    title: `¿${meta.boton} ${total.value} servicio${
       total.value === 1 ? '' : 's'
     }?`,
-    text: `Se ejecutará el proceso en bucle con forzar=true y se mostrará el resultado de cada servicio.`,
-    confirmText: `Sí, ${etiqueta}`,
+    text: texto,
+    confirmText: `Sí, ${meta.confirmar}`,
     cancelText: 'Cancelar',
   });
 
@@ -113,55 +159,56 @@ async function ejecutar(tipo) {
   const idsCorrectos = [];
 
   registrar(
-    `Inicio: ${tipo} ${total.value} servicio${
+    `Inicio: ${meta.confirmar} ${total.value} servicio${
       total.value === 1 ? '' : 's'
-    } con forzar=true.`,
+    }${tipo === 'resolver' ? '' : ' con forzar=true'}.`,
   );
 
   for (const [indice, fila] of props.filas.entries()) {
     const id = idDe(fila);
     const nombre = fila.expediente || String(id);
 
-    registrar(
-      `[${indice + 1}/${total.value}] ${
-        tipo === 'calcular' ? 'Calculando' : 'Tarificando'
-      } ${nombre}...`,
-    );
+    registrar(`[${indice + 1}/${total.value}] ${meta.gerundio} ${nombre}...`);
 
     try {
       let respuesta;
 
-      if (tipo === 'calcular') {
+      if (tipo === 'resolver') {
+        respuesta = await serviciosService.resolver(id);
+      } else if (tipo === 'calcular') {
         respuesta = await serviciosService.calcular(id, true);
       } else {
         respuesta = await serviciosService.tarificar(id, { forzar: true });
       }
 
-      const detalle = detalleResultado(tipo, respuesta);
-      const conError = Number(respuesta?.resultado?.con_error ?? 0);
+      const { detalle, conError, aviso } = analizarResultado(tipo, respuesta);
       const ok = conError === 0;
 
       resultados.value.push({
         expediente: nombre,
         ok,
+        aviso,
         mensaje: detalle,
       });
       if (ok) idsCorrectos.push(idDe(fila));
-      registrar(`${ok ? 'OK' : 'ERROR'} ${nombre} — ${detalle}.`);
+      registrar(`${ok ? 'OK' : 'ERROR'} ${nombre} - ${detalle}.`);
     } catch (fallo) {
       const mensaje = fallo?.message || 'No se pudo procesar el servicio.';
 
       resultados.value.push({
         expediente: nombre,
         ok: false,
+        aviso: false,
         mensaje,
       });
-      registrar(`ERROR ${nombre} — ${mensaje}`);
+      registrar(`ERROR ${nombre} - ${mensaje}`);
 
       // Los locks son globales: si el recurso está ocupado, el resto fallará.
       if (
         fallo?.code === 'CALCULO_EN_CURSO' ||
-        fallo?.code === 'TARIFICACION_EN_CURSO'
+        fallo?.code === 'TARIFICACION_EN_CURSO' ||
+        fallo?.code === 'RESOLUCION_EN_CURSO' ||
+        fallo?.code === 'GEOGRAFIA_EN_CURSO'
       ) {
         error.value =
           'Hay otro proceso en curso. Se detiene el bucle para no repetir errores.';
@@ -211,6 +258,16 @@ function cerrar() {
   >
     <div class="d-flex flex-wrap gap-2 mb-3">
       <button
+        v-if="puedeResolver"
+        class="btn btn-outline-secondary"
+        type="button"
+        :disabled="ejecutando || total === 0"
+        @click="ejecutar('resolver')"
+      >
+        <i class="fa-solid fa-compass me-2" aria-hidden="true"></i>
+        Resolver
+      </button>
+      <button
         v-if="puedeCalcular"
         class="btn btn-primary"
         type="button"
@@ -233,9 +290,10 @@ function cerrar() {
     </div>
 
     <p class="text-muted">
-      El proceso se aplica servicio a servicio con <code>forzar=true</code>. Si
-      uno falla, el bucle continúa con el siguiente; los locks ocupados detienen
-      el proceso.
+      El proceso se aplica servicio a servicio. <b>Resolver</b> completa el tipo
+      de vehículo y después los puntos de recorrido. <b>Calcular</b> y
+      <b>Tarificar</b> usan <code>forzar=true</code>. Si uno falla, el bucle
+      continúa con el siguiente; los locks ocupados detienen el proceso.
     </p>
 
     <div v-if="ejecutando || resultados.length" class="mb-3">
@@ -243,7 +301,7 @@ function cerrar() {
         <span class="f-w-600">
           {{
             ejecutando
-              ? `${accion === 'calcular' ? 'Calculando' : 'Tarificando'} ${actual}/${total}`
+              ? `${ETIQUETAS_ACCION[accion]?.gerundio ?? 'Procesando'} ${actual}/${total}`
               : 'Resultado'
           }}
         </span>
@@ -274,6 +332,12 @@ function cerrar() {
               >
                 {{ resultado.ok ? 'OK' : 'Error' }}
               </span>
+              <span
+                v-if="resultado.aviso"
+                class="dv-status dv-status--warning ms-1"
+              >
+                Aviso
+              </span>
               <small class="d-block text-muted">{{ resultado.mensaje }}</small>
             </td>
           </tr>
@@ -286,7 +350,7 @@ function cerrar() {
       :job="trabajoLog"
       title="Registros del proceso"
       aria-label="Salida de las acciones sobre servicios"
-      idle-text="Aún no hay registros. Elige Calcular o Tarificar para ver el proceso."
+      idle-text="Aún no hay registros. Elige Resolver, Calcular o Tarificar para ver el proceso."
       active-text="Procesando servicios..."
     />
 

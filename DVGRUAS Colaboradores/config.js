@@ -56,6 +56,10 @@ export const config = {
       excluirEstados: ["ANUL"],
       // Roles que sí cuentan las copias de coordinador en el KPI.
       rolesIncluirCopias: ["COOR"],
+      // Campo de fecha del KPI 'Servicios realizados' y de su serie.
+      // "fecha_finalizado" = día real de ejecución (los NULL no cuentan).
+      // "fecha_expediente" = alta/programación (comportamiento antiguo).
+      campoFechaKpi: "fecha_finalizado",
     },
     // Configuración del KPI 'Importe generado'.
     importes: {
@@ -79,6 +83,10 @@ export const config = {
       // config.servicios.rolesNecesitanValidacionParaVerImporte
       // solo suman servicios con otros_parametros.validacion.
       exigirValidacionEnRolesProtegidos: true,
+      // Campo de fecha del KPI 'Importe generado' y de su serie.
+      // "fecha_finalizado" = día real de ejecución (los NULL no cuentan).
+      // "fecha_expediente" = alta/programación (comportamiento antiguo).
+      campoFechaKpi: "fecha_finalizado",
     },
     // Configuración de la card 'Actividad mensual'.
     actividad: {
@@ -163,6 +171,16 @@ export const config = {
       eliminarAceptacion: true, // Si true, elimina la key 'aceptacion' de tb:servicios.otros_parametros al recuperarlo.
     },
 
+    // Botón para retroceder un servicio cuando tiene la clave 'validacion' de tb:servicios.otros_parametros. Este botón se muestra en el modal 'ServicioDetalleModal.vue'
+    // al pulsar eliminar la clave 'validacion' de tb:servicios.otros_parametros y regresa su estado a 'CONFR'
+    // Siempre pide doble confirmación con sweetAlert.
+    btnRetrocederImportesAceptados: {
+      // Sólo los roles de usuarios autenticados de la lista pueden verlo y ejecutarlo.
+      soloVisibleParaRolesUsuarios: ["ADMIN"],
+      // Estado por defecto al que regresará el servicio.
+      regresarEstado: "CONFR",
+    },
+
     // Validación global. Es el rol del usuario autenticado.
     rolesNecesitanValidacionParaVerImporte: ["AUTON", "COOR"],
 
@@ -185,6 +203,16 @@ export const config = {
       roles: ["ADMIN"],
     },
 
+    // Botón 'Aceptar forzado' del modal ServicioDetalleModal.vue: permite a ADMIN
+    // aceptar un servicio en nombre de su propietario (doble confirmación).
+    // Visible solo si el servicio tiene la clave 'validacion' en otros_parametros.
+    btnAceptarServicioForzado: {
+      // Si true, exige que el importe esté validado (clave 'validacion').
+      visibleCuandoImporteValidado: true,
+      // Roles del usuario autenticado que ven el botón.
+      soloVisibleEnRoles: ["ADMIN"],
+    },
+
     importes: {
       // Validación global. Es el rol del usuario autenticado.
       rolesPuedenValidarImportes: ["ADMIN"],
@@ -197,6 +225,10 @@ export const config = {
       ocultarBotonValidarImporteEstadoServicio: ["SINCA"],
       // Oculta el botón 'Re-tarificar' en el modal 'ServicioDetalleModal' para los estados de servicio indicados en esta lista.
       ocultarBotonRetarificarEstadoServicio: ["SINCA", "CALCU"],
+      // Oculta los íconos/enlaces y el botón de 'ServicioDetalleModal.vue' que se usan para cambiar el 'Valor del servicio (a pagar)', 'Cantidad', 'Kms por ruta' y 'Re-tarificar' (si se muestran)
+      // Para volver a verlos el usuario debe retroceder la validación de los importes (botón 'Retroceder validación' si es visible, por supuesto)
+      // se revisa desde tb:otros_parametros.validacion (si existe clave 'validacion')
+      ocultarIconosEdicionImportesYOtrosSiEsValidado: true,
     },
 
     vistas: {
@@ -207,7 +239,7 @@ export const config = {
       tarifas: {
         ACOR: {
           // la columna se sigue mostrando pero el valor se mostrará como '─'. Aplica para todas las tarifas aquí definidas
-          OcultasEnColumnas: ["CANTIDAD"],
+          OcultasEnColumnas: [],
           // el label en el modal ServicioDetalleModal se sigue mostrando pero el valor se mostrará como '─'. Aplica para todas las tarifas aquí definidas
           // Si alguno de las ocultos en Detalle (definidos abajo) llevan ícono de edición, éste se ocultará (no se pintará).
           OcultasEnDetalles: [
@@ -219,7 +251,8 @@ export const config = {
           ],
         },
         PORC: {
-          OcultasEnColumnas: ["CANTIDAD", "VALOR FIJO", "KMS/VALOR"],
+          // la columna se sigue mostrando pero el valor se mostrará como '─'. Aplica para todas las tarifas aquí definidas
+          OcultasEnColumnas: ["VALOR FIJO", "KMS/VALOR"],
           OcultasEnDetalles: [
             "Cantidad",
             "Valor fijo",
@@ -248,8 +281,91 @@ export const config = {
           "Aviso clasificación",
           "Valor real",
           "Valor fijo",
+          "Kms",
         ],
       },
+
+      // Configuración de la vista 'Serviciostable.vue'
+      tablaServicios: {
+        // Columnas adicionales a las existenten de la vista.
+        // Los encabezados de estas columnas se pintan de un color pastel distinto al de las demás (background-color)
+        columnasEspeciales: {
+          // Muestra la columna 'VR. REAL' (entre las columnas 'CANTIDAD'y 'VALOR FIJO') de los usuarios autenticados cuyos roles encajen en esta lista.
+          // La columna 'VR. REAL' es la suma de valor_real y valor_kms de la tb:servicios.
+          mostrarColumnaValorRealRolesUsuarios: ["ADMIN"],
+        },
+        // Configuración para columna 'Kms / valor'
+        KmsValor: {
+          // Oculta la columna cuando la tarifa del usuario autenticado encaje en la lista. Aplica igual para las demás columnas configurables.
+          ocultarEnTarifasUsuarios: ["FIJO", "COOR", "PORC"],
+        },
+        // Configuración para columna 'Valor fijo'
+        ValorFijo: {
+          ocultarEnTarifasUsuarios: ["COOR", "PORC"],
+        },
+        // Configuración para columna 'Cantidad'
+        Cantidad: {
+          ocultarEnTarifasUsuarios: [],
+        },
+      },
+    },
+
+    // Configuración de la facturación (Gestionar > Facturar y detalle del servicio).
+    // El número de factura/pago se guarda en otros_parametros.facturacion.numero;
+    // en_factura (BOOLEAN) actúa como marca de pagado.
+    facturacion: {
+      // Roles del usuario autenticado que pueden facturar y cambiar el número.
+      rolesPuedenFacturar: ["ADMIN"],
+      // Roles del propietario del servicio que NO se pueden facturar
+      // ("todos excepto ADMIN").
+      rolesExcluirPropietario: ["ADMIN"],
+      // Prefijo del generador mágico del número de factura/pago.
+      prefijoNumero: "FAC",
+      // Longitud máxima del número de factura/pago.
+      maxCaracteresNumero: 50,
+    },
+
+    // Configuración del modal 'Resúmenes' (toolbar > Gestionar > Resúmenes).
+    // Consulta GET /servicios/resumen por rango de fecha_finalizado.
+    resumenes: {
+      // Roles que pueden elegir usuario en el formulario.
+      // ADMIN: todos los usuarios (y "Todos"). COOR: su usuario y los de
+      // usuarios.opciones.employees. El resto no ve el campo.
+      rolesConSelectorUsuario: ["ADMIN", "COOR"],
+      // Filas de la tabla "Por tipo" (tb:servicios.tipo_servicio).
+      // El orden de esta lista es el orden de la tabla. `etiqueta` es solo el
+      // respaldo: el detalle se muestra como "CÓDIGO - Nombre" usando el
+      // catálogo de resultados (GET /catalogos/resultados).
+      tipos: [
+        { codigo: "HREX", etiqueta: "Horas extras" },
+        { codigo: "AJU", etiqueta: "AJU" },
+        { codigo: "FCC", etiqueta: "FCC" },
+        { codigo: "REM", etiqueta: "REM" },
+        { codigo: "RIS", etiqueta: "RIS" },
+        { codigo: "EXT", etiqueta: "EXT" },
+        { codigo: "APE", etiqueta: "APE" },
+        { codigo: "CUS", etiqueta: "CUS" },
+        { codigo: "PEJ", etiqueta: "PEJ" },
+        { codigo: "SAD", etiqueta: "SAD" },
+        { codigo: "TE30", etiqueta: "TE30" },
+        { codigo: "TR30", etiqueta: "TR30" },
+        { codigo: "TEST", etiqueta: "TEST" },
+        { codigo: "TTRT", etiqueta: "TTRT" },
+        { codigo: "UND", etiqueta: "UND" },
+        { codigo: "OTR", etiqueta: "OTR" },
+      ],
+      // Añade una fila final "Otros tipos" con los tipos no listados.
+      incluirOtrosTipos: true,
+      // Incluye los servicios PLUS en la tabla "Por tipo" (los efectivos y los
+      // PLUS no anulados). Con false, "Por tipo" solo cuenta efectivos.
+      incluirPlusPorTipo: true,
+      // Símbolo y decimales de la columna "Valor".
+      moneda: "€",
+      decimales: 2,
+      // Color de las filas pares de las tablas del resumen (las impares quedan
+      // transparentes). Permite un color distinto en modo oscuro.
+      filaParColor: "#ededed",
+      filaParColorOscuro: "#29304D",
     },
 
     // Ejecuta automáticamente la 'Tarificación' de un servicio (API '/api/servicios/tarificar-servicio')

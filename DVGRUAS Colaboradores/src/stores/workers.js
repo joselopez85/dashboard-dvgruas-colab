@@ -40,6 +40,7 @@ function createSlot(workerId) {
     finishedAt: null,
     cancelling: false,
     stream: null,
+    streamTimer: null,
     pollTimer: null,
     pollFailures: 0,
     disposed: false,
@@ -74,8 +75,29 @@ function closeStream(slot) {
 }
 
 function cleanup(slot) {
+  if (slot?.streamTimer) {
+    clearTimeout(slot.streamTimer);
+    slot.streamTimer = null;
+  }
+
   closeStream(slot);
   stopPolling(slot);
+}
+
+/**
+ * Cierra el SSE con retardo cuando el job ya terminó.
+ *
+ * El servidor hace `res.end()` al llegar al estado terminal; si el cliente
+ * aborta antes, el proxy de Vite registra `ECONNRESET`. Dejando que el servidor
+ * cierre primero, el cierre es limpio.
+ */
+function cerrarStreamDiferido(slot, retardo = 1200) {
+  if (!slot || slot.streamTimer) return;
+
+  slot.streamTimer = setTimeout(() => {
+    slot.streamTimer = null;
+    closeStream(slot);
+  }, retardo);
 }
 
 function applyJob(slot, job) {
@@ -110,7 +132,8 @@ function applyJob(slot, job) {
   if (TERMINAL_STATUS.has(slot.status)) {
     slot.cancelling = false;
     slot.finishedAt = Date.now();
-    cleanup(slot);
+    stopPolling(slot);
+    cerrarStreamDiferido(slot);
   }
 }
 
@@ -235,12 +258,176 @@ export async function startWorkerJob(workerId, payload) {
 }
 
 /**
+ * Lanza varios jobs en secuencia dentro de un único slot agregado.
+ *
+ * Cada paso usa su propio job y su propio lock (el backend reserva uno por
+ * job). La salida se acumula en el slot agregado con un separador por paso.
+ *
+ * @param {string} workerId
+ * @param {Array<{workerId: string, etiqueta: string, payload: Object}>} pasos
+ * @returns {Promise<Object>} slot agregado
+ */
+export async function startWorkerSequence(workerId, pasos = []) {
+  if (isWorkerRunning(workerId)) {
+    throw new Error('Ya hay una ejecución en curso para este worker.');
+  }
+
+  if (!Array.isArray(pasos) || pasos.length === 0) {
+    throw new Error('La secuencia no tiene pasos.');
+  }
+
+  const slot = reactive(createSlot(workerId));
+  slot.status = 'starting';
+  slot.startedAt = Date.now();
+  slot.actual = 0;
+  slot.logs = '';
+  slot.logsCerrados = '';
+  slot.pasos = pasos.map((paso) => ({
+    workerId: paso.workerId,
+    etiqueta: paso.etiqueta || paso.workerId,
+    status: 'pending',
+    logs: '',
+  }));
+  store.jobs[workerId] = slot;
+
+  // No se espera: el modal consulta el estado del slot agregado.
+  runSequence(slot, pasos).catch((error) => {
+    slot.status = 'error';
+    slot.error = error?.message || 'No se pudo ejecutar la secuencia.';
+    slot.finishedAt = Date.now();
+    cleanup(slot);
+  });
+
+  return slot;
+}
+
+/** Espera a que un job llegue a un estado terminal (polling del store). */
+function esperarTerminal(workerId, onTick) {
+  return new Promise((resolve) => {
+    const temporizador = setInterval(() => {
+      const sub = getWorkerJob(workerId);
+
+      if (!sub) return;
+
+      if (typeof onTick === 'function') onTick(sub);
+
+      if (!TERMINAL_STATUS.has(sub.status)) return;
+
+      clearInterval(temporizador);
+      resolve(sub);
+    }, 250);
+  });
+}
+
+/** Bloque de salida de un paso con su etiqueta. */
+function bloqueSecuencia(etiqueta, texto) {
+  return [`[${etiqueta}]`, texto].filter(Boolean).join('\n');
+}
+
+/** Muestra en vivo la salida del paso en curso. */
+function actualizarLogSecuencia(slot, meta, texto) {
+  const actual = bloqueSecuencia(meta.etiqueta, texto);
+
+  slot.logs = slot.logsCerrados
+    ? `${slot.logsCerrados}\n\n${actual}`
+    : actual;
+}
+
+/** Consolida la salida de un paso terminado. */
+function consolidarLogSecuencia(slot, meta, texto) {
+  const bloque = bloqueSecuencia(meta.etiqueta, texto);
+
+  slot.logsCerrados = slot.logsCerrados
+    ? `${slot.logsCerrados}\n\n${bloque}`
+    : bloque;
+  slot.logs = slot.logsCerrados;
+}
+
+/** Ejecuta los pasos en orden y actualiza el slot agregado. */
+async function runSequence(slot, pasos) {
+  slot.status = 'running';
+
+  for (let indice = 0; indice < pasos.length; indice += 1) {
+    if (slot.cancelling) break;
+
+    slot.actual = indice;
+    const paso = pasos[indice];
+    const meta = slot.pasos[indice];
+    meta.status = 'running';
+    actualizarLogSecuencia(slot, meta, 'Iniciando...');
+
+    try {
+      await startWorkerJob(paso.workerId, paso.payload);
+    } catch (error) {
+      meta.status = 'error';
+      meta.logs = error?.message || 'No se pudo lanzar el paso.';
+      consolidarLogSecuencia(slot, meta, meta.logs);
+      slot.status = 'error';
+      slot.error = meta.logs;
+      slot.finishedAt = Date.now();
+      cleanup(slot);
+      return;
+    }
+
+    const sub = await esperarTerminal(paso.workerId, (actual) => {
+      actualizarLogSecuencia(slot, meta, actual.logs || 'Iniciando...');
+    });
+    meta.status = sub.status;
+    meta.logs = sub.logs || '';
+    consolidarLogSecuencia(slot, meta, meta.logs);
+
+    if (sub.status === 'error' || sub.status === 'conflict') {
+      slot.status = 'error';
+      slot.error =
+        sub.error || `El paso "${meta.etiqueta}" terminó con error.`;
+      slot.finishedAt = Date.now();
+      cleanup(slot);
+      return;
+    }
+
+    if (sub.status === 'cancelled') {
+      slot.status = 'cancelled';
+      slot.finishedAt = Date.now();
+      cleanup(slot);
+      return;
+    }
+  }
+
+  slot.status = slot.cancelling ? 'cancelled' : 'completed';
+  slot.finishedAt = Date.now();
+  cleanup(slot);
+}
+
+/**
  * Solicita la cancelación de un worker.
  * @param {string} workerId
  * @returns {Promise<boolean>}
  */
 export async function cancelWorkerJob(workerId) {
   const slot = getWorkerJob(workerId);
+
+  if (!slot) return false;
+
+  // Secuencia (p. ej. Resolver): cancela el paso en curso.
+  if (Array.isArray(slot.pasos)) {
+    if (!ACTIVE_STATUS.has(slot.status)) return false;
+
+    slot.cancelling = true;
+    if (slot.status === 'running') slot.status = 'cancelling';
+
+    const paso = slot.pasos[slot.actual];
+
+    if (paso) {
+      try {
+        await cancelWorkerJob(paso.workerId);
+      } catch {
+        // El paso ya había terminado.
+      }
+    }
+
+    return true;
+  }
+
   const id = slot?.job?.id;
 
   if (!slot || !id) return false;
@@ -285,6 +472,12 @@ export function resetWorkerJob(workerId) {
   if (ACTIVE_STATUS.has(slot.status)) return;
 
   cleanup(slot);
+
+  // Una secuencia deja sus pasos en slots propios: se limpian también.
+  if (Array.isArray(slot.pasos)) {
+    slot.pasos.forEach((paso) => resetWorkerJob(paso.workerId));
+  }
+
   delete store.jobs[workerId];
 }
 
@@ -308,6 +501,7 @@ export function useWorkerJobs() {
     getWorkerJob,
     isWorkerRunning,
     startWorkerJob,
+    startWorkerSequence,
     cancelWorkerJob,
     resetWorkerJob,
     disconnectWorkerJob,

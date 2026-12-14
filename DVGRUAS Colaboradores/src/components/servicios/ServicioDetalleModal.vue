@@ -7,6 +7,7 @@ import ServicioDetalleRemotoModal from "@/components/servicios/ServicioDetalleRe
 import ServicioCantidadModal from "@/components/servicios/ServicioCantidadModal.vue";
 import ServicioValorModal from "@/components/servicios/ServicioValorModal.vue";
 import ServicioKmsModal from "@/components/servicios/ServicioKmsModal.vue";
+import ServicioNumeroFacturaModal from "@/components/servicios/ServicioNumeroFacturaModal.vue";
 import { useAuth } from "@/stores/auth";
 import { useModalClose } from "@/composables/useModalClose";
 import { usePanelConfig } from "@/stores/panelConfig";
@@ -18,8 +19,10 @@ import {
 } from "@/composables/useSwal";
 import { config } from "../../../config";
 import {
+  ahoraDatetimeApi,
   autoTarificaCampo,
   comentariosDeServicio,
+  esServicioFacturable,
   esServicioPlus,
   formatoImporte,
   formatearFechaApi,
@@ -27,10 +30,12 @@ import {
   kmsOperarioInfo,
   nombreUsuario,
   notasDeServicio,
+  numeroFacturaDeServicio,
   ocultaDetalleTarifa,
   otrosParametrosSinComentarios,
   reglasVistaTarifa,
   revelaDetalleTarifa,
+  servicioFacturado,
 } from "@/config/servicios";
 import { serviciosService } from "@/services/api";
 
@@ -63,6 +68,10 @@ const kmsAbierto = ref(false);
 const guardandoKms = ref(false);
 const validando = ref(false);
 const retarificando = ref(false);
+const retrocediendo = ref(false);
+const facturaAbierta = ref(false);
+const facturaModo = ref("crear");
+const guardandoFactura = ref(false);
 const origenRemotoAbierto = ref(false);
 let desmontado = false;
 
@@ -101,6 +110,33 @@ const notas = computed(() => notasDeServicio(servicioActual.value));
 const esPlus = computed(() => esServicioPlus(servicioActual.value));
 
 const validado = computed(() => importeValidado(servicioActual.value));
+const facturado = computed(() => servicioFacturado(servicioActual.value));
+const numeroFactura = computed(() =>
+  numeroFacturaDeServicio(servicioActual.value),
+);
+
+/** `true` si el rol autenticado puede facturar (config.servicios.facturacion). */
+function rolPuedeFacturar() {
+  const roles = (config.servicios?.facturacion?.rolesPuedenFacturar ?? []).map(
+    (rol) => String(rol).toUpperCase().trim(),
+  );
+
+  return roles.includes(String(user.value?.role ?? "").toUpperCase().trim());
+}
+
+const puedeFacturarServicio = computed(
+  () => rolPuedeFacturar() && esServicioFacturable(servicioActual.value),
+);
+
+const puedeCambiarNumeroFactura = computed(
+  () => rolPuedeFacturar() && facturado.value,
+);
+const edicionBloqueadaPorValidacion = computed(
+  () =>
+    config.servicios?.importes
+      ?.ocultarIconosEdicionImportesYOtrosSiEsValidado === true &&
+    validado.value,
+);
 const estadoActual = computed(() =>
   String(servicioActual.value?.estado_servicio ?? "")
     .toUpperCase()
@@ -128,6 +164,7 @@ function campoOculto(label) {
 }
 
 const puedeEditarKms = computed(() => {
+  if (edicionBloqueadaPorValidacion.value) return false;
   if (!infoKms.value) return false;
 
   const rolesPermitidos =
@@ -142,19 +179,21 @@ const puedeEditarKms = computed(() => {
 });
 
 const puedeEditarCantidad = computed(
-  () => props.permisos.crud === true && !esPlus.value,
+  () =>
+    props.permisos.crud === true &&
+    !esPlus.value &&
+    !edicionBloqueadaPorValidacion.value,
 );
 const autoTarificaCantidad = computed(
   () =>
     !esPlus.value &&
-    autoTarificaCampo(
-      servicioActual.value,
-      "Cantidad",
-      props.tarifasUsuarios,
-    ),
+    autoTarificaCampo(servicioActual.value, "Cantidad", props.tarifasUsuarios),
 );
 const puedeEditarValorServicio = computed(
-  () => props.permisos.puedeCambiarValorServicio === true && !esPlus.value,
+  () =>
+    props.permisos.puedeCambiarValorServicio === true &&
+    !esPlus.value &&
+    !edicionBloqueadaPorValidacion.value,
 );
 
 const camposKms = computed(() => {
@@ -175,9 +214,9 @@ const camposKms = computed(() => {
       accion: "kms",
     },
     { label: "Kms a descontar", value: valor(info.kms_a_descontar) },
-    { label: "Kms operario (a facturar)", value: valor(info.kms_operario) },
+    { label: "Kms operario (a pagar)", value: valor(info.kms_operario) },
     {
-      label: "Valor kms operario (a facturar)",
+      label: "Valor kms operario (a pagar)",
       value: formatoImporte(info.valor_kms_operario),
       pendiente: !importeVisible.value,
     },
@@ -216,6 +255,7 @@ const puedeValidar = computed(() => {
 /** Re-tarificar solo si hay permiso, no es PLUS y el estado lo permite. */
 const puedeRetarificar = computed(() => {
   if (!props.permisos.tarifica || esPlus.value) return false;
+  if (edicionBloqueadaPorValidacion.value) return false;
 
   return !estadoEnLista(
     config.servicios?.importes?.ocultarBotonRetarificarEstadoServicio,
@@ -232,23 +272,23 @@ const PLATAFORMAS_ORIGEN_FALLBACK = [
 
 /** El botón solo se muestra al rol indicado y en plataformas consultables. */
 const puedeVerOrigenRemoto = computed(() => {
-  const normalizar = (valor) => String(valor ?? "").toUpperCase().trim();
-  const roles = (
-    config.servicios?.btnDetalleRemotoVisibleRoles ?? []
-  ).map(normalizar);
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
+  const roles = (config.servicios?.btnDetalleRemotoVisibleRoles ?? []).map(
+    normalizar,
+  );
   const rolActual = normalizar(user.value?.role);
 
   if (!roles.includes(rolActual)) return false;
 
-  const expediente = String(
-    servicioActual.value?.expediente ?? "",
-  ).trim();
+  const expediente = String(servicioActual.value?.expediente ?? "").trim();
   const plataforma = normalizar(servicioActual.value?.plataforma);
 
   if (!expediente || !plataforma) return false;
 
-  const configuradas =
-    panelConfig.value?.otros?.plataformasConAPIExtraccion;
+  const configuradas = panelConfig.value?.otros?.plataformasConAPIExtraccion;
   const permitidas = (
     Array.isArray(configuradas) && configuradas.length
       ? configuradas
@@ -383,20 +423,20 @@ const gruposImportes = computed(() => {
   }
 
   if (props.permisos.verValorFijo) {
-    campos.push(monetario("Valor fijo", servicio.valor_fijo));
+    campos.push(monetario("Valor fijo (a pagar)", servicio.valor_fijo));
   }
 
   if (props.permisos.verValorKms) {
-    campos.push(monetario("Valor kms", servicio.valor_kms));
+    campos.push(monetario("Valor kms (de plataforma)", servicio.valor_kms));
   }
 
   if (props.permisos.verValorReal) {
-    campos.push(monetario("Valor real", servicio.valor_real));
+    campos.push(monetario("Valor real (de plataforma)", servicio.valor_real));
   }
 
   campos.push(
     {
-      label: "Kms",
+      label: "Kms (de plataforma)",
       value: valor(servicio.kms),
       oculto: campoOculto("Kms"),
     },
@@ -441,14 +481,17 @@ const comentarios = computed(() =>
 const puedeAceptar = computed(() => {
   if (props.permisos.puedeAceptarServicio !== true) return false;
 
-  const normalizar = (valor) => String(valor ?? "").toUpperCase().trim();
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
   const estado = normalizar(servicioActual.value.estado_servicio);
 
   if (["ACEPT", "ANUL", "FACTU"].includes(estado)) return false;
 
   const requiereImporteValidado =
-    config.servicios?.btnAceptarServicioSoloVisible
-      ?.importeServicioValidado === true;
+    config.servicios?.btnAceptarServicioSoloVisible?.importeServicioValidado ===
+    true;
 
   if (!requiereImporteValidado) return true;
 
@@ -460,6 +503,49 @@ const puedeAceptar = computed(() => {
   if (!rolesRestringidos.includes(rolViewer)) return true;
 
   return validado.value;
+});
+
+/** Aceptación forzada del servicio: solo roles configurados y con validación. */
+const puedeAceptarForzado = computed(() => {
+  const reglas = config.servicios?.btnAceptarServicioForzado;
+  if (!reglas) return false;
+
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
+  const rol = normalizar(user.value?.role);
+  const roles = (reglas.soloVisibleEnRoles ?? []).map(normalizar);
+
+  if (roles.length > 0 && !roles.includes(rol)) return false;
+  if (props.permisos.puedeAceptarServicio !== true && rol !== "ADMIN") {
+    return false;
+  }
+
+  const estado = normalizar(servicioActual.value.estado_servicio);
+
+  if (["ACEPT", "ANUL", "FACTU"].includes(estado)) return false;
+
+  if (reglas.visibleCuandoImporteValidado === true && !validado.value) {
+    return false;
+  }
+
+  return true;
+});
+
+/** Retroceder la validación solo si el importe está validado y el rol lo permite. */
+const puedeRetrocederValidacion = computed(() => {  if (!validado.value) return false;
+
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
+  const roles = (
+    config.servicios?.btnRetrocederImportesAceptados
+      ?.soloVisibleParaRolesUsuarios ?? []
+  ).map(normalizar);
+
+  return roles.includes(normalizar(user.value?.role));
 });
 
 function formatearComentarioFecha(fecha) {
@@ -517,6 +603,146 @@ async function aceptarServicio() {
       true,
     );
     cerrar();
+  }
+}
+
+/**
+ * Aceptación forzada por ADMIN: acepta el servicio en nombre de su
+ * propietario. Doble confirmación y se cierra el modal al terminar.
+ */
+async function aceptarServicioForzado() {
+  if (aceptando.value || !puedeAceptarForzado.value) return;
+
+  const expediente =
+    servicioActual.value.expediente ||
+    servicioActual.value.id_servicio ||
+    servicioActual.value.id ||
+    "";
+
+  const primera = await confirm({
+    icon: "warning",
+    title: "¿Estás seguro de aceptar forzado?",
+    html: `Vas a aceptar los importes del servicio <strong>${expediente}</strong>. ¿Deseas continuar?`,
+    confirmText: "Continuar",
+    cancelText: "Cancelar",
+  });
+
+  if (!primera) return;
+
+  const segunda = await confirm({
+    icon: "warning",
+    title: "¿Realmente desea aceptar el servicio?",
+    html: "Sugerimos avisar antes al propietario de este servicio de este cambio forzado. Pulsa 'Aceptar' para continuar.",
+    confirmText: "Aceptar",
+    cancelText: "Cancelar",
+    danger: true,
+  });
+
+  if (!segunda) return;
+
+  aceptando.value = true;
+  let actualizado = false;
+
+  try {
+    await serviciosService.aceptar(
+      servicioActual.value.id_servicio ?? servicioActual.value.id,
+    );
+    actualizado = true;
+  } catch (error) {
+    await swalAlert(
+      "error",
+      "No se pudo aceptar el servicio",
+      error?.message || "Inténtalo de nuevo.",
+    );
+  } finally {
+    aceptando.value = false;
+  }
+
+  if (actualizado) {
+    await nextTick();
+    toastSuccess(
+      "Servicio aceptado (forzado)",
+      "El estado se ha actualizado a ACEPT.",
+    );
+    emit(
+      "actualizado",
+      servicioActual.value.id_servicio ?? servicioActual.value.id,
+      true,
+    );
+    cerrar();
+  }
+}
+
+async function retrocederValidacion() {
+  if (retrocediendo.value || !puedeRetrocederValidacion.value) return;
+
+  const expediente =
+    servicioActual.value.expediente ||
+    servicioActual.value.id_servicio ||
+    servicioActual.value.id ||
+    "servicio";
+  const estadoRegreso =
+    config.servicios?.btnRetrocederImportesAceptados?.regresarEstado ?? "CONFR";
+
+  const primera = await confirm({
+    icon: "warning",
+    title: "¿Retroceder importes validados?",
+    html: `El servicio <strong>${expediente}</strong> pasará al estado <strong>${estadoRegreso}</strong> y se eliminará su validación.`,
+    confirmText: "Sí, retroceder",
+    cancelText: "Cancelar",
+    danger: true,
+  });
+
+  if (!primera) return;
+
+  const segunda = await confirm({
+    icon: "warning",
+    title: "¿Confirmas definitivamente?",
+    text: "Esta acción eliminará la validación de importes del servicio. No se puede deshacer.",
+    confirmText: "Sí, confirmar retroceso",
+    cancelText: "Cancelar",
+    danger: true,
+  });
+
+  if (!segunda) return;
+
+  retrocediendo.value = true;
+
+  try {
+    const otros = {
+      ...(servicioActual.value.otros_parametros &&
+      typeof servicioActual.value.otros_parametros === "object" &&
+      !Array.isArray(servicioActual.value.otros_parametros)
+        ? servicioActual.value.otros_parametros
+        : {}),
+    };
+    delete otros.validacion;
+
+    const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+    await serviciosService.actualizar(id, {
+      estado_servicio: estadoRegreso,
+      otros_parametros: otros,
+    });
+
+    servicioActual.value = {
+      ...servicioActual.value,
+      estado_servicio: estadoRegreso,
+      otros_parametros: otros,
+    };
+
+    toastSuccess(
+      "Validación revertida",
+      `El servicio vuelve al estado ${estadoRegreso}.`,
+    );
+    emit("actualizado", id, true);
+  } catch (error) {
+    await swalAlert(
+      "error",
+      "No se pudo retroceder la validación",
+      error?.message || "Inténtalo de nuevo.",
+    );
+  } finally {
+    retrocediendo.value = false;
   }
 }
 
@@ -586,13 +812,7 @@ async function recargarDetalle() {
 async function ejecutarTarificacionAutomatica(id, campo) {
   if (esPlus.value) return null;
 
-  if (
-    !autoTarificaCampo(
-      servicioActual.value,
-      campo,
-      props.tarifasUsuarios,
-    )
-  ) {
+  if (!autoTarificaCampo(servicioActual.value, campo, props.tarifasUsuarios)) {
     return null;
   }
 
@@ -617,10 +837,7 @@ function avisarTarificacion(resultado, titulo) {
   const tarificados = Number(resultado?.tarificados ?? 0);
 
   if (tarificados > 0) {
-    toastSuccess(
-      titulo,
-      "El servicio se ha tarificado automáticamente.",
-    );
+    toastSuccess(titulo, "El servicio se ha tarificado automáticamente.");
     return;
   }
 
@@ -857,6 +1074,107 @@ async function retarificar() {
     retarificando.value = false;
   }
 }
+
+function abrirFacturarServicio() {
+  facturaModo.value = "crear";
+  facturaAbierta.value = true;
+}
+
+function abrirCambiarNumeroFactura() {
+  facturaModo.value = "cambiar";
+  facturaAbierta.value = true;
+}
+
+/**
+ * Factura el servicio o cambia el número de factura/pago.
+ * Sobrescribe `otros_parametros.facturacion` con número, usuario y fecha.
+ */
+async function guardarNumeroFactura(numero) {
+  if (guardandoFactura.value) return;
+
+  const esCrear = facturaModo.value === "crear";
+  const expediente =
+    servicioActual.value.expediente ||
+    servicioActual.value.id_servicio ||
+    servicioActual.value.id ||
+    "";
+
+  const confirmado = await confirm({
+    icon: "warning",
+    title: esCrear
+      ? "¿Facturar el servicio?"
+      : "¿Cambiar el número de factura/pago?",
+    html: esCrear
+      ? `El servicio <strong>${expediente}</strong> pasará a estado <strong>FACTU</strong> con el número <strong>${numero}</strong>.`
+      : `El número de factura/pago del servicio <strong>${expediente}</strong> pasará a <strong>${numero}</strong>.`,
+    confirmText: esCrear ? "Sí, facturar" : "Sí, cambiar",
+    cancelText: "Cancelar",
+    danger: esCrear,
+  });
+
+  if (!confirmado) return;
+
+  guardandoFactura.value = true;
+  const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+
+  try {
+    const otrosBase =
+      servicioActual.value.otros_parametros &&
+      typeof servicioActual.value.otros_parametros === "object" &&
+      !Array.isArray(servicioActual.value.otros_parametros)
+        ? { ...servicioActual.value.otros_parametros }
+        : {};
+    const otros = {
+      ...otrosBase,
+      facturacion: {
+        numero,
+        facturado_por: {
+          id_usuario: user.value?.id ?? "",
+          nombre: String(user.value?.name ?? "").toUpperCase(),
+        },
+        fecha: ahoraDatetimeApi(),
+      },
+    };
+    const cambios = {
+      en_factura: true,
+      otros_parametros: otros,
+    };
+
+    if (esCrear) cambios.estado_servicio = "FACTU";
+
+    const respuesta = await serviciosService.actualizar(id, cambios);
+    const actualizado =
+      respuesta?.servicio && typeof respuesta.servicio === "object"
+        ? respuesta.servicio
+        : null;
+
+    servicioActual.value = {
+      ...servicioActual.value,
+      ...cambios,
+      ...(actualizado ?? {}),
+    };
+    facturaAbierta.value = false;
+
+    await nextTick();
+    toastSuccess(
+      esCrear ? "Servicio facturado" : "Número actualizado",
+      esCrear
+        ? "El estado se ha actualizado a FACTU."
+        : "Se ha cambiado el número de factura/pago.",
+    );
+    emit("actualizado", id, true);
+  } catch (error) {
+    await swalAlert(
+      "error",
+      esCrear
+        ? "No se pudo facturar el servicio"
+        : "No se pudo cambiar el número",
+      error?.message || "Inténtalo de nuevo.",
+    );
+  } finally {
+    guardandoFactura.value = false;
+  }
+}
 </script>
 
 <template>
@@ -865,7 +1183,7 @@ async function retarificar() {
     title="Detalle del servicio"
     :subtitle="servicioActual.expediente || servicioActual.id_servicio"
     size="xl"
-    :busy="aceptando || validando || retarificando"
+    :busy="aceptando || validando || retarificando || guardandoFactura"
     @close="emit('close')"
   >
     <div class="dv-detalle">
@@ -873,6 +1191,31 @@ async function retarificar() {
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
         <span>Importes del servicio confirmados</span>
       </div>
+
+      <div v-if="facturado" class="dv-detalle__facturado" role="status">
+        <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i>
+        <span>Servicio facturado / pagado</span>
+      </div>
+
+      <section v-if="facturado" class="dv-detalle__section">
+        <h6 class="dv-detalle__title">Pagos</h6>
+        <dl class="dv-detalle__grid">
+          <dt>Factura/No. pago:</dt>
+          <dd class="d-flex align-items-center gap-2">
+            <span>{{ numeroFactura || "—" }}</span>
+            <button
+              v-if="puedeCambiarNumeroFactura"
+              class="btn btn-link btn-sm p-0"
+              type="button"
+              title="Cambiar número de factura/pago"
+              aria-label="Cambiar número de factura/pago"
+              @click="abrirCambiarNumeroFactura"
+            >
+              <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+            </button>
+          </dd>
+        </dl>
+      </section>
 
       <section
         v-for="grupo in grupos"
@@ -1087,6 +1430,49 @@ async function retarificar() {
       </button>
 
       <button
+        v-if="puedeFacturarServicio"
+        class="btn btn-outline-success d-inline-flex align-items-center gap-2"
+        type="button"
+        :disabled="aceptando || validando || retarificando || guardandoFactura"
+        @click="abrirFacturarServicio"
+      >
+        <i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i>
+        Facturar
+      </button>
+
+      <button
+        v-if="puedeAceptarForzado"
+        class="btn btn-outline-primary d-inline-flex align-items-center gap-2"
+        type="button"
+        :disabled="aceptando || validando || retarificando"
+        @click="aceptarServicioForzado"
+      >
+        <span
+          v-if="aceptando"
+          class="spinner-border spinner-border-sm"
+          aria-hidden="true"
+        ></span>
+        <i v-else class="fa-solid fa-user-shield" aria-hidden="true"></i>
+        {{ aceptando ? "Aceptando..." : "Aceptar forzado" }}
+      </button>
+
+      <button
+        v-if="puedeRetrocederValidacion"
+        class="btn dv-btn-retroceder d-inline-flex align-items-center gap-2"
+        type="button"
+        :disabled="retrocediendo || aceptando || validando || retarificando"
+        @click="retrocederValidacion"
+      >
+        <span
+          v-if="retrocediendo"
+          class="spinner-border spinner-border-sm"
+          aria-hidden="true"
+        ></span>
+        <i v-else class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+        {{ retrocediendo ? "Retrocediendo..." : "Retroceder validación" }}
+      </button>
+
+      <button
         class="btn btn-outline-secondary"
         type="button"
         :disabled="aceptando || validando || retarificando"
@@ -1113,6 +1499,16 @@ async function retarificar() {
     :auto-tarifica="autoTarificaCantidad"
     @close="cantidadAbierta = false"
     @guardar="guardarCantidad"
+  />
+
+  <ServicioNumeroFacturaModal
+    v-if="facturaAbierta"
+    :modo="facturaModo"
+    :numero-inicial="numeroFactura"
+    :expediente="servicioActual.expediente || servicioActual.id_servicio || ''"
+    :guardando="guardandoFactura"
+    @close="facturaAbierta = false"
+    @guardar="guardarNumeroFactura"
   />
 
   <ServicioValorModal

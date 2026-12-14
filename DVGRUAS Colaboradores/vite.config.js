@@ -26,6 +26,15 @@ export default defineConfig({
       '/api': {
         target: API_DEV_TARGET,
         changeOrigin: true,
+        // El SSE de /jobs/:id/stream termina con `res.end()`; si el cliente
+        // cierra a la vez, el proxy registra ECONNRESET. Es esperado: el store
+        // tolera el corte y sigue con polling. El resto de errores sí se loguea.
+        configure(proxy) {
+          proxy.on('error', (error) => {
+            if (error?.code === 'ECONNRESET') return
+            console.error('[vite] proxy error', error)
+          })
+        },
       },
     },
   },

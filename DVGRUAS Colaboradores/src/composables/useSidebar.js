@@ -3,24 +3,27 @@ import { ref, onMounted, onBeforeUnmount } from 'vue';
 /**
  * Controla el sidebar responsive de la plantilla Admiro.
  * Sustituye a public/assets/js/sidebar.js para que el estado viva en Vue.
+ *
+ * Ojo: la clase 'sidebar-open' de la plantilla OCULTA el sidebar
+ * (left: -263px), por eso el estado se llama 'sidebarOculto'.
  */
 export function useSidebar() {
-  const isOpen = ref(false);
+  const sidebarOculto = ref(false);
   const isMobile = ref(false);
 
   function syncWithViewport() {
-    isMobile.value = window.innerWidth <= 1199;
+    isMobile.value = window.innerWidth < 1200;
     // En móvil/tablet la plantilla arranca con el sidebar oculto
     // (clase sidebar-open = sidebar fuera de pantalla).
-    isOpen.value = isMobile.value;
+    sidebarOculto.value = isMobile.value;
   }
 
   function toggle() {
-    isOpen.value = !isOpen.value;
+    sidebarOculto.value = !sidebarOculto.value;
   }
 
-  function close() {
-    isOpen.value = false;
+  function ocultar() {
+    sidebarOculto.value = true;
   }
 
   onMounted(() => {
@@ -32,5 +35,5 @@ export function useSidebar() {
     window.removeEventListener('resize', syncWithViewport);
   });
 
-  return { isOpen, isMobile, toggle, close };
+  return { sidebarOculto, isMobile, toggle, ocultar };
 }

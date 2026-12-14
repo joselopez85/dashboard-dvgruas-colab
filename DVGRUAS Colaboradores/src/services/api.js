@@ -314,6 +314,17 @@ export const serviciosService = {
     return apiRequest(`/servicios?${params}`, { signal });
   },
 
+  /**
+   * GET /servicios/resumen
+   * Totales por rango de `fecha_finalizado` y, opcionalmente, por usuario.
+   * @param {{ desde: string, hasta: string, usuario?: string }} filtros
+   */
+  resumen(filtros = {}) {
+    const params = new URLSearchParams();
+    appendQuery(params, filtros);
+    return apiRequest(`/servicios/resumen?${params}`);
+  },
+
   /** POST /servicios (alta completa) */
   crear(payload) {
     return apiRequest('/servicios', { method: 'POST', body: payload });
@@ -357,6 +368,30 @@ export const serviciosService = {
     return apiRequest('/servicios/calcular-servicio', {
       method: 'POST',
       body: { id_servicio: idServicio, forzar },
+    });
+  },
+
+  /**
+   * POST /servicios/resolver-servicio
+   * Resuelve tipo de vehículo y puntos de recorrido del servicio (en orden).
+   */
+  resolver(idServicio) {
+    return apiRequest('/servicios/resolver-servicio', {
+      method: 'POST',
+      body: { id_servicio: idServicio },
+    });
+  },
+
+  /**
+   * POST /servicios/facturar
+   * Pasa a FACTU los servicios del rango (o el id indicado) que cumplan las
+   * condiciones y guarda el número de factura/pago.
+   * @param {{desde: string, hasta: string, usuario?: string, numero_factura: string}} datos
+   */
+  facturar(datos = {}) {
+    return apiRequest('/servicios/facturar', {
+      method: 'POST',
+      body: datos,
     });
   },
 

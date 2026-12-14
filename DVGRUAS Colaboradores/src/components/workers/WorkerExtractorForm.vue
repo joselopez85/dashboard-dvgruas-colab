@@ -1,10 +1,7 @@
 <script setup>
-import { computed } from 'vue';
-import DatepickerInput from '@/components/ui/DatepickerInput.vue';
-import {
-  WORKER_PLATFORM_ALL,
-  WORKER_PLATFORMS,
-} from '@/config/workers';
+import { computed } from "vue";
+import DatepickerInput from "@/components/ui/DatepickerInput.vue";
+import { WORKER_PLATFORM_ALL, WORKER_PLATFORMS } from "@/config/workers";
 
 const props = defineProps({
   filters: { type: Object, required: true },
@@ -19,7 +16,7 @@ const esTodas = computed(
 
 const nombresPlataformas = WORKER_PLATFORMS.map(
   (platform) => platform.name,
-).join(', ');
+).join(", ");
 </script>
 
 <template>
@@ -52,6 +49,11 @@ const nombresPlataformas = WORKER_PLATFORMS.map(
       </small>
       <small v-else class="text-muted">
         Cada plataforma se sincroniza con su propio comando del extractor.
+        <br />
+        <b
+          >IMPORTANTE: Ejecuta siempre INVESFLEET como primera plataforma para
+          evitar servicios duplicados.</b
+        >
       </small>
     </div>
 

@@ -549,6 +549,100 @@ export function generarExpedientePlus() {
 }
 
 /**
+ * Número de factura/pago generado: `<prefijo>-yyyyMMdd-HHmmss-XXXX`.
+ * El prefijo se configura en `config.servicios.facturacion.prefijoNumero`.
+ */
+export function generarNumeroFactura() {
+  const prefijo = appConfig.servicios?.facturacion?.prefijoNumero ?? 'FAC';
+  const fecha = new Date();
+  const marca = [
+    `${fecha.getFullYear()}${dosDigitos(fecha.getMonth() + 1)}${dosDigitos(
+      fecha.getDate(),
+    )}`,
+    `${dosDigitos(fecha.getHours())}${dosDigitos(
+      fecha.getMinutes(),
+    )}${dosDigitos(fecha.getSeconds())}`,
+  ].join('-');
+  const aleatorio = Math.random()
+    .toString(36)
+    .slice(2, 6)
+    .toUpperCase()
+    .padEnd(4, '0');
+
+  return `${prefijo}-${marca}-${aleatorio}`;
+}
+
+/**
+ * Valida el número de factura/pago: obligatorio, longitud máxima y solo
+ * letras, números y `- _ / .` (sin HTML ni JavaScript).
+ * @param {*} valor
+ * @returns {{ok: boolean, valor?: string, mensaje?: string}}
+ */
+export function validarNumeroFactura(valor) {
+  const texto = String(valor ?? '').trim();
+
+  if (!texto) {
+    return {
+      ok: false,
+      mensaje: 'Introduce el número de factura o pago.',
+    };
+  }
+
+  const maximo =
+    Number(appConfig.servicios?.facturacion?.maxCaracteresNumero) || 50;
+
+  if (texto.length > maximo) {
+    return {
+      ok: false,
+      mensaje: `El número no puede superar ${maximo} caracteres.`,
+    };
+  }
+
+  if (
+    !/^[A-Za-z0-9._/-]+$/.test(texto) ||
+    /<|>|javascript\s*:|vbscript\s*:|on\w+\s*=/i.test(texto)
+  ) {
+    return {
+      ok: false,
+      mensaje: 'Solo se admiten letras, números y - _ / . (sin HTML ni JS).',
+    };
+  }
+
+  return { ok: true, valor: texto };
+}
+
+/** `true` si el servicio está en estado FACTU. */
+export function servicioFacturado(servicio) {
+  return (
+    String(servicio?.estado_servicio ?? '')
+      .toUpperCase()
+      .trim() === 'FACTU'
+  );
+}
+
+/** Número de factura/pago guardado en `otros_parametros.facturacion.numero`. */
+export function numeroFacturaDeServicio(servicio) {
+  const numero = servicio?.otros_parametros?.facturacion?.numero;
+
+  return typeof numero === 'string' ? numero.trim() : '';
+}
+
+/**
+ * `true` si el servicio se puede facturar: está en estado ACEPT y no tiene
+ * `en_factura`. Incluye PLUS y copias de coordinador.
+ */
+export function esServicioFacturable(servicio) {
+  if (servicioFacturado(servicio)) return false;
+  if (servicio?.en_factura === true) return false;
+
+  return (
+    String(servicio?.estado_servicio ?? '')
+      .toUpperCase()
+      .trim() === 'ACEPT'
+  );
+}
+
+/**
  * Convierte un valor de `datetime-local` a `yyyy-mm-dd HH:ii:ss`.
  * @param {string} valor
  */

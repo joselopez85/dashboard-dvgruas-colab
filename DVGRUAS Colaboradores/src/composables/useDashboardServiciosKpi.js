@@ -358,22 +358,32 @@ export function useDashboardServiciosKpi() {
           resumen.importes?.porDiaFinalizado,
           dias,
         );
-        const serie = esMesActual
-          ? serviciosDia.slice(0, hoy.getDate())
+        // Los KPI y sus sparklines usan el campo de fecha configurado
+        // (`panel.servicios.campoFechaKpi` y `panel.importes.campoFechaKpi`).
+        // Por defecto, `fecha_finalizado`; la card 'Servicios por día' siempre
+        // usa la serie de finalización.
+        const usaFinalizadoServicios =
+          panelConfig.value.servicios?.campoFechaKpi !== "fecha_expediente" &&
+          Array.isArray(resumen.servicios?.porDiaFinalizado);
+        const usaFinalizadoImportes =
+          panelConfig.value.importes?.campoFechaKpi !== "fecha_expediente" &&
+          Array.isArray(resumen.importes?.porDiaFinalizado);
+        const serieServiciosKpi = usaFinalizadoServicios
+          ? actividadDia
           : serviciosDia;
-        const serieImporte = esMesActual
-          ? importesDia.slice(0, hoy.getDate())
+        const serieImportesKpi = usaFinalizadoImportes
+          ? importesActividadDia
           : importesDia;
-        const totalServicios =
-          Number(
-            resumen.servicios.total ??
-              serviciosDia.reduce((suma, valor) => suma + valor, 0),
-          ) || 0;
-        const totalImporte =
-          Number(
-            resumen.importes.total ??
-              importesDia.reduce((suma, valor) => suma + valor, 0),
-          ) || 0;
+        const serie = esMesActual
+          ? serieServiciosKpi.slice(0, hoy.getDate())
+          : serieServiciosKpi;
+        const serieImporte = esMesActual
+          ? serieImportesKpi.slice(0, hoy.getDate())
+          : serieImportesKpi;
+        const sumaSerie = (valores) =>
+          valores.reduce((total, valor) => total + valor, 0);
+        const totalServicios = sumaSerie(serieServiciosKpi);
+        const totalImporte = sumaSerie(serieImportesKpi);
         const promedio =
           diasPromedio > 0 ? totalServicios / diasPromedio : 0;
         const promedioImporte =
@@ -518,20 +528,25 @@ export function useDashboardServiciosKpi() {
       const porDiaActividad = Array(dias).fill(0);
       const porDiaAceptados = Array(dias).fill(0);
 
+      /** Día del mes de `periodoValido`; 0 si la fecha no es de ese mes. */
+      const diaDelPeriodo = (fecha) => {
+        const texto = String(fecha ?? "").slice(0, 10);
+
+        if (!texto.startsWith(`${periodoValido}-`)) return 0;
+
+        const dia = Number(texto.slice(8, 10));
+
+        return dia >= 1 && dia <= dias ? dia : 0;
+      };
+
       validas.forEach((fila) => {
-        const fecha = String(fila?.fecha_expediente ?? "").slice(0, 10);
-        const dia = Number(fecha.slice(8, 10));
+        const dia = diaDelPeriodo(fila?.fecha_expediente);
 
-        if (dia >= 1 && dia <= dias) {
-          porDia[dia - 1] += 1;
-        }
+        if (dia) porDia[dia - 1] += 1;
 
-        const fechaFin = String(
-          fila?.fecha_finalizado ?? "",
-        ).slice(0, 10);
-        const diaFin = Number(fechaFin.slice(8, 10));
+        const diaFin = diaDelPeriodo(fila?.fecha_finalizado);
 
-        if (diaFin >= 1 && diaFin <= dias) {
+        if (diaFin) {
           porDiaActividad[diaFin - 1] += 1;
 
           if (esServicioAceptado(fila)) {
@@ -543,14 +558,25 @@ export function useDashboardServiciosKpi() {
       // En el mes actual solo se dibujan los días transcurridos.
       const hoy = new Date();
       const esMesActual = periodoValido === periodoActual(hoy);
-      const serie = esMesActual ? porDia.slice(0, hoy.getDate()) : porDia;
+      const serieKpiBase =
+        panelConfig.value.servicios?.campoFechaKpi === "fecha_expediente"
+          ? porDia
+          : porDiaActividad;
+      const serie = esMesActual
+        ? serieKpiBase.slice(0, hoy.getDate())
+        : serieKpiBase;
       const diasPromedio = esMesActual ? hoy.getDate() : dias;
-      const promedio = diasPromedio > 0 ? validas.length / diasPromedio : 0;
+      const totalServicios = serieKpiBase.reduce(
+        (total, valor) => total + valor,
+        0,
+      );
+      const promedio =
+        diasPromedio > 0 ? totalServicios / diasPromedio : 0;
 
       const datosKpi = crearKpi(
         periodoValido,
         serie.length ? serie : [0],
-        validas.length,
+        totalServicios,
         promedio,
       );
 
@@ -602,34 +628,32 @@ export function useDashboardServiciosKpi() {
 
       const importePorDia = Array(dias).fill(0);
       const importePorDiaActividad = Array(dias).fill(0);
-      let totalImporte = 0;
 
       filasImporte.forEach((fila) => {
         const importe = camposImporte.reduce(
           (suma, campo) => suma + (Number(fila?.[campo]) || 0),
           0,
         );
-        const fecha = String(fila?.fecha_expediente ?? "").slice(0, 10);
-        const dia = Number(fecha.slice(8, 10));
+        const dia = diaDelPeriodo(fila?.fecha_expediente);
 
-        totalImporte += importe;
-        if (dia >= 1 && dia <= dias) {
-          importePorDia[dia - 1] += importe;
-        }
+        if (dia) importePorDia[dia - 1] += importe;
 
-        const fechaFin = String(
-          fila?.fecha_finalizado ?? "",
-        ).slice(0, 10);
-        const diaFin = Number(fechaFin.slice(8, 10));
+        const diaFin = diaDelPeriodo(fila?.fecha_finalizado);
 
-        if (diaFin >= 1 && diaFin <= dias) {
-          importePorDiaActividad[diaFin - 1] += importe;
-        }
+        if (diaFin) importePorDiaActividad[diaFin - 1] += importe;
       });
 
+      const serieImporteBase =
+        panelConfig.value.importes?.campoFechaKpi === "fecha_expediente"
+          ? importePorDia
+          : importePorDiaActividad;
       const serieImporte = esMesActual
-        ? importePorDia.slice(0, hoy.getDate())
-        : importePorDia;
+        ? serieImporteBase.slice(0, hoy.getDate())
+        : serieImporteBase;
+      const totalImporte = serieImporteBase.reduce(
+        (total, valor) => total + valor,
+        0,
+      );
       const promedioImporte =
         diasPromedio > 0 ? totalImporte / diasPromedio : 0;
       const datosImporte = crearKpiImporte(

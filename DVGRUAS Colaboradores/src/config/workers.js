@@ -6,57 +6,76 @@
  * (`extractor:efi`, `extractor:invesfleet`...).
  */
 export const WORKER_PLATFORMS = [
-  { name: 'EFIWEB', value: 'efi' },
-  { name: 'INVESFLEET', value: 'invesfleet' },
-  { name: 'INVES RACC', value: 'racc-flota' },
-  { name: 'RACE IAS B17-B18', value: 'race-ias' },
-  { name: 'RACE IAS 25', value: 'race-ias25' },
+  { name: "INVESFLEET", value: "invesfleet" },
+  { name: "EFIWEB", value: "efi" },
+  { name: "INVES RACC", value: "racc-flota" },
+  { name: "RACE IAS AT, B17, B18", value: "race-ias" },
+  { name: "RACE IAS 25", value: "race-ias25" },
 ];
 
 /** Valor especial del selector para lanzar todas las plataformas. */
-export const WORKER_PLATFORM_ALL = 'all';
+export const WORKER_PLATFORM_ALL = "all";
 
 export const WORKERS = [
   {
-    id: 'extractor',
-    tipoBase: 'extractor',
-    title: 'Extractor',
-    icon: 'cloud-header',
-    accent: 'primary',
+    id: "extractor",
+    tipoBase: "extractor",
+    title: "1. Extractor",
+    icon: "cloud-header",
+    accent: "primary",
     summary:
-      'Descarga los servicios de las plataformas externas para un rango de fechas.',
+      "Descarga los servicios de las plataformas externas para un rango de fechas.",
     details: [
-      'Plataformas EFIWEB, Invesfleet, RACC y RACE IAS',
-      'Sincroniza los expedientes del periodo indicado',
-      'Comparte el lock de extracción con el scheduler',
+      "Plataformas EFIWEB, Invesfleet, RACC y RACE IAS",
+      "Sincroniza los expedientes del periodo indicado",
+      "Comparte el lock de extracción con el scheduler",
     ],
   },
   {
-    id: 'calculador',
-    tipoBase: 'calculadora',
-    title: 'Calculador',
-    icon: 'Chart',
-    accent: 'accent',
+    id: "resolver",
+    title: "2. Resolver",
+    icon: "Discovery",
+    accent: "success",
     summary:
-      'Calcula el valor real y los kilómetros de los servicios pendientes.',
+      "Completa el tipo de vehículo y los puntos de recorrido antes del cálculo.",
     details: [
-      'Solo clientes con autocalculate activo',
-      'Ejecuta el cálculo sin forzar estados',
-      'Comparte el lock de cálculo con el scheduler',
+      "Tipo de vehículo desde el catálogo; IA gratuita si falta",
+      "Provincia y nombres canónicos de recogida y destino",
+      "Ejecuta primero el tipo de vehículo y después los puntos",
+      "Comparte los locks de resolución y geografía con el scheduler",
+    ],
+    // Jobs que se lanzan en secuencia con un solo botón.
+    pasos: [
+      { job: "resolver-tipo-vhc", etiqueta: "Tipo de vehículo" },
+      { job: "resolver-puntos-recorrido", etiqueta: "Puntos de recorrido" },
     ],
   },
   {
-    id: 'tarificador',
-    tipoBase: 'tarificador',
-    title: 'Tarificador',
-    icon: 'Wallet',
-    accent: 'secondary',
+    id: "calculador",
+    tipoBase: "calculadora",
+    title: "3. Calculador",
+    icon: "Chart",
+    accent: "accent",
     summary:
-      'Tarifica los servicios calculados y aplica el valor del operario.',
+      "Calcula el valor real y los kilómetros de los servicios pendientes.",
     details: [
-      'Operarios o copias de coordinador',
-      'Respeta las tarifas ya aplicadas',
-      'Comparte el lock de tarificación con el scheduler',
+      "Solo clientes con autocalculate activo",
+      "Ejecuta el cálculo sin forzar estados",
+      "Comparte el lock de cálculo con el scheduler",
+    ],
+  },
+  {
+    id: "tarificador",
+    tipoBase: "tarificador",
+    title: "4. Tarificador",
+    icon: "Wallet",
+    accent: "secondary",
+    summary:
+      "Tarifica los servicios calculados y aplica el valor del operario.",
+    details: [
+      "Operarios o copias de coordinador",
+      "Respeta las tarifas ya aplicadas",
+      "Comparte el lock de tarificación con el scheduler",
     ],
   },
 ];
@@ -67,19 +86,19 @@ export function getWorker(id) {
 
 /** Valores iniciales de los filtros de cada worker. */
 export function defaultFilters(id) {
-  if (id === 'extractor') {
+  if (id === "extractor") {
     return {
-      plataforma: '',
-      fini: '',
-      ffin: '',
+      plataforma: "",
+      fini: "",
+      ffin: "",
     };
   }
 
-  if (id === 'calculador') {
-    return { cliente: '' };
+  if (id === "calculador") {
+    return { cliente: "" };
   }
 
-  if (id === 'tarificador') {
+  if (id === "tarificador") {
     return {};
   }
 
@@ -93,31 +112,49 @@ export function defaultFilters(id) {
 export function buildJobPayload(worker, filters) {
   if (!worker) return null;
 
-  if (worker.id === 'extractor') {
+  if (worker.id === "extractor") {
     const todas = filters.plataforma === WORKER_PLATFORM_ALL;
 
     return {
-      tipo: todas ? 'extractor:all' : `extractor:${filters.plataforma}`,
+      tipo: todas ? "extractor:all" : `extractor:${filters.plataforma}`,
       fini: filters.fini,
       ffin: filters.ffin,
     };
   }
 
-  if (worker.id === 'calculador') {
-    const payload = { tipo: 'calculadora', id_servicio: null, forzar: false };
+  if (worker.id === "calculador") {
+    const payload = { tipo: "calculadora", id_servicio: null, forzar: false };
 
     if (filters.cliente) payload.cliente = filters.cliente;
 
     return payload;
   }
 
-  if (worker.id === 'tarificador') {
+  if (worker.id === "tarificador") {
     return {
-      tipo: 'tarificador',
+      tipo: "tarificador",
       id_servicio: null,
       forzar: false,
     };
   }
 
   return null;
+}
+
+/**
+ * Pasos de una tarjeta que ejecuta varios jobs en secuencia (Resolver).
+ * Cada paso se envía como `POST /jobs` con `{ tipo, ...extra }`.
+ *
+ * @param {Object} worker
+ * @param {Object} [extra] Parámetros extra (p. ej. `{ id_servicio }`).
+ * @returns {Array<{workerId: string, etiqueta: string, payload: Object}>|null}
+ */
+export function buildWorkerSteps(worker, extra = {}) {
+  if (!Array.isArray(worker?.pasos)) return null;
+
+  return worker.pasos.map((paso) => ({
+    workerId: paso.job,
+    etiqueta: paso.etiqueta ?? paso.job,
+    payload: { tipo: paso.job, ...extra },
+  }));
 }

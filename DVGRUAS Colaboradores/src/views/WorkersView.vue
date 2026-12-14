@@ -69,7 +69,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <PageTitle title="Workers" subtitle="Lanza los procesos de extracción, cálculo y tarificación con sus filtros."
+  <PageTitle title="Workers" subtitle="Lanza los procesos de extracción, resolución, cálculo y tarificación con sus filtros."
     :breadcrumb="['Operativa', 'Workers']" />
 
   <div class="container-fluid">

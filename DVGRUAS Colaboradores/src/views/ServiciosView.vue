@@ -15,7 +15,11 @@ import ServicioFormModal from '@/components/servicios/ServicioFormModal.vue';
 import ServicioPlusModal from '@/components/servicios/ServicioPlusModal.vue';
 import ServicioUsuarioModal from '@/components/servicios/ServicioUsuarioModal.vue';
 import ServiciosExportModal from '@/components/servicios/ServiciosExportModal.vue';
+import ServiciosFacturarModal from '@/components/servicios/ServiciosFacturarModal.vue';
+import ServiciosFacturacionResultadoModal from '@/components/servicios/ServiciosFacturacionResultadoModal.vue';
 import ServiciosFiltersModal from '@/components/servicios/ServiciosFiltersModal.vue';
+import ServiciosResumenModal from '@/components/servicios/ServiciosResumenModal.vue';
+import ServiciosResumenResultadoModal from '@/components/servicios/ServiciosResumenResultadoModal.vue';
 import ServiciosTable from '@/components/servicios/ServiciosTable.vue';
 import ServiciosToolbar from '@/components/servicios/ServiciosToolbar.vue';
 import {
@@ -57,6 +61,7 @@ import {
   generarCsv,
   nombreArchivoExportacion,
 } from '@/services/serviciosExport';
+import { esResumenValido } from '@/services/serviciosResumen';
 import { useAuth } from '@/stores/auth';
 import { usePanelConfig } from '@/stores/panelConfig';
 import { config } from '../../config';
@@ -141,6 +146,12 @@ const detalleServicio = ref(null);
 const formRef = ref(null);
 const filasDestacadas = ref([]);
 
+// Toolbar flotante al perder de vista la original.
+const toolbarSentinel = ref(null);
+const toolbarFlotante = ref(false);
+const toolbarOculta = ref(false);
+let rafToolbar = null;
+
 // Catálogo de tarifas por usuario y resultado (solo ADMIN). Lo usa el modal
 // PLUS para autocompletar el importe al cruzar usuario + resultado.
 const tarifasDv = ref([]);
@@ -159,6 +170,37 @@ const exportAbierto = ref(false);
 const exportando = ref(false);
 const exportError = ref('');
 const exportProgreso = reactive({ cargados: 0, total: 0 });
+
+// Modal Resúmenes (rango de fecha_finalizado + usuario).
+const resumenConfig = computed(() => config.servicios?.resumenes ?? {});
+const resumenAbierto = ref(false);
+const resumenCargando = ref(false);
+const resumenError = ref('');
+const resumenResultado = ref(null);
+const resumenResultadoAbierto = ref(false);
+const resumenSolicitud = reactive({ desde: '', hasta: '', usuario: '' });
+
+// Modal Facturar (rango de fecha_finalizado + usuario + número de factura).
+const facturacionConfig = computed(() => config.servicios?.facturacion ?? {});
+const puedeFacturar = computed(() => {
+  const roles = (facturacionConfig.value.rolesPuedenFacturar ?? []).map((rol) =>
+    String(rol).toUpperCase().trim(),
+  );
+
+  return roles.includes(
+    String(user.value?.role ?? '').toUpperCase().trim(),
+  );
+});
+const facturarAbierto = ref(false);
+const facturando = ref(false);
+const facturarError = ref('');
+const facturacionResultado = ref(null);
+const facturacionResultadoAbierto = ref(false);
+const facturacionSolicitud = reactive({
+  desde: '',
+  hasta: '',
+  usuario: '',
+});
 
 let peticionActual = 0;
 let controlador = null;
@@ -479,6 +521,145 @@ function abrirExportar() {
   exportProgreso.cargados = 0;
   exportProgreso.total = 0;
   exportAbierto.value = true;
+}
+
+/** `YYYY-MM-DD` de la API a `dd-mm-yyyy`. */
+function fechaApiACorta(valor) {
+  const [anio, mes, dia] = String(valor ?? '').split('-');
+
+  return anio && mes && dia ? `${dia}-${mes}-${anio}` : '';
+}
+
+/** Nombre del usuario del resumen (o "Todos los usuarios"). */
+const resumenUsuarioLabel = computed(() => {
+  if (!resumenSolicitud.usuario) {
+    return user.value?.role === 'ADMIN' ? 'Todos los usuarios' : '';
+  }
+
+  const encontrado = usuarios.value.find(
+    (usuario) => String(usuario.id) === String(resumenSolicitud.usuario),
+  );
+
+  return encontrado?.nombre
+    ? `${encontrado.nombre} · ${resumenSolicitud.usuario}`
+    : String(resumenSolicitud.usuario);
+});
+
+async function abrirResumenes() {
+  resumenError.value = '';
+  resumenResultado.value = null;
+  resumenResultadoAbierto.value = false;
+  resumenAbierto.value = true;
+
+  // El select de usuario necesita el catálogo completo.
+  if (!usuarios.value.length) await cargarUsuarios();
+}
+
+/** Genera el resumen con la API y abre el modal de resultados. */
+async function generarResumen({ desde, hasta, usuario }) {
+  if (resumenCargando.value) return;
+
+  resumenError.value = '';
+  resumenCargando.value = true;
+  resumenSolicitud.desde = desde;
+  resumenSolicitud.hasta = hasta;
+  resumenSolicitud.usuario = usuario || '';
+
+  try {
+    const datos = await serviciosService.resumen({ desde, hasta, usuario });
+
+    if (!esResumenValido(datos)) {
+      throw new Error('La API no devolvió un resumen válido.');
+    }
+
+    resumenResultado.value = datos;
+    resumenAbierto.value = false;
+    resumenResultadoAbierto.value = true;
+  } catch (error) {
+    resumenError.value =
+      error?.status === 404
+        ? 'La API todavía no tiene el endpoint de resúmenes. Actualiza el backend.'
+        : error?.message || 'No se pudo generar el resumen.';
+  } finally {
+    resumenCargando.value = false;
+  }
+}
+
+function cerrarResumenResultado() {
+  resumenResultadoAbierto.value = false;
+  resumenResultado.value = null;
+}
+
+/** Nombre del usuario de la facturación masiva. */
+const facturacionUsuarioLabel = computed(() => {
+  if (!facturacionSolicitud.usuario) return 'Todos los usuarios';
+
+  const encontrado = usuarios.value.find(
+    (usuario) => String(usuario.id) === String(facturacionSolicitud.usuario),
+  );
+
+  return encontrado?.nombre
+    ? `${encontrado.nombre} · ${facturacionSolicitud.usuario}`
+    : String(facturacionSolicitud.usuario);
+});
+
+async function abrirFacturar() {
+  facturarError.value = '';
+  facturacionResultado.value = null;
+  facturacionResultadoAbierto.value = false;
+  facturarAbierto.value = true;
+
+  if (!usuarios.value.length) await cargarUsuarios();
+}
+
+/** Factura servicios por rango con la API y muestra el resumen. */
+async function generarFacturacion(datos) {
+  if (facturando.value) return;
+
+  facturarError.value = '';
+  facturando.value = true;
+  facturacionSolicitud.desde = datos.desde;
+  facturacionSolicitud.hasta = datos.hasta;
+  facturacionSolicitud.usuario = datos.usuario || '';
+
+  try {
+    const respuesta = await serviciosService.facturar(datos);
+    const total = Number(respuesta?.total ?? respuesta?.afectados) || 0;
+
+    facturacionResultado.value = {
+      ...(respuesta && typeof respuesta === 'object' ? respuesta : {}),
+      total,
+      ids: Array.isArray(respuesta?.ids) ? respuesta.ids : [],
+      ids_servicio: Array.isArray(respuesta?.ids_servicio)
+        ? respuesta.ids_servicio
+        : [],
+      alertas: Array.isArray(respuesta?.alertas) ? respuesta.alertas : [],
+      desde: respuesta?.desde || datos.desde,
+      hasta: respuesta?.hasta || datos.hasta,
+    };
+    facturarAbierto.value = false;
+    facturacionResultadoAbierto.value = true;
+
+    await cargar();
+
+    // Guiño a las filas afectadas visibles.
+    const claves = [...facturacionResultado.value.ids_servicio];
+
+    facturacionResultado.value.ids.forEach((id) => {
+      const fila = filas.value.find((item) => String(item.id) === String(id));
+
+      if (fila) claves.push(claveServicio(fila));
+    });
+
+    darGuiño(claves);
+  } catch (error) {
+    facturarError.value =
+      error?.status === 404
+        ? 'La API todavía no tiene el endpoint de facturación.'
+        : error?.message || 'No se pudieron facturar los servicios.';
+  } finally {
+    facturando.value = false;
+  }
 }
 
 /**
@@ -914,7 +1095,7 @@ async function anularSeleccionados() {
   const aceptado = await confirm({
     icon: 'warning',
     title: `¿Anular ${cantidad} servicio${cantidad === 1 ? '' : 's'}?`,
-    html: `Los servicios seleccionados pasarán a estado <strong>ANUL</strong>. No se borran de la base de datos.`,
+    html: `Los servicios seleccionados pasarán a estado <strong>ANUL</strong> y se eliminarán su aceptación y validación. No se borran de la base de datos.`,
     confirmText: 'Sí, anular',
     cancelText: 'Cancelar',
     danger: true,
@@ -927,9 +1108,24 @@ async function anularSeleccionados() {
 
   for (const fila of filasSeleccionadas.value) {
     try {
+      const cambios = { estado_servicio: 'ANUL' };
+
+      if (
+        fila.otros_parametros &&
+        typeof fila.otros_parametros === 'object' &&
+        !Array.isArray(fila.otros_parametros)
+      ) {
+        const otros = { ...fila.otros_parametros };
+
+        delete otros.aceptacion;
+        delete otros.validacion;
+
+        cambios.otros_parametros = otros;
+      }
+
       await serviciosService.actualizar(
         fila.id_servicio ?? fila.id,
-        { estado_servicio: 'ANUL' },
+        cambios,
       );
     } catch (error) {
       fallos.push(
@@ -1264,11 +1460,41 @@ watch(busqueda, (valor) => {
   );
 });
 
+function actualizarToolbarFlotante() {
+  const centinela = toolbarSentinel.value;
+
+  if (!centinela) return;
+
+  const flotante = centinela.getBoundingClientRect().top < 0;
+
+  toolbarFlotante.value = flotante;
+
+  if (!flotante) toolbarOculta.value = false;
+}
+
+function alHacerScrollToolbar() {
+  if (rafToolbar !== null) return;
+
+  rafToolbar = requestAnimationFrame(() => {
+    rafToolbar = null;
+    actualizarToolbarFlotante();
+  });
+}
+
+function mostrarToolbar() {
+  toolbarOculta.value = false;
+  actualizarToolbarFlotante();
+}
+
 onMounted(() => {
   cargarCatalogos();
   cargarUsuarios();
   if (puedeCrearPlus.value) cargarTarifasDv();
   cargar();
+
+  window.addEventListener('scroll', alHacerScrollToolbar, { passive: true });
+  window.addEventListener('resize', alHacerScrollToolbar);
+  actualizarToolbarFlotante();
 });
 
 onBeforeUnmount(() => {
@@ -1276,6 +1502,14 @@ onBeforeUnmount(() => {
   controlador?.abort();
   if (temporizadorBusqueda) clearTimeout(temporizadorBusqueda);
   if (temporizadorGuiño) clearTimeout(temporizadorGuiño);
+
+  window.removeEventListener('scroll', alHacerScrollToolbar);
+  window.removeEventListener('resize', alHacerScrollToolbar);
+
+  if (rafToolbar !== null) {
+    cancelAnimationFrame(rafToolbar);
+    rafToolbar = null;
+  }
 });
 </script>
 
@@ -1288,7 +1522,28 @@ onBeforeUnmount(() => {
 
   <div class="container-fluid">
     <div class="card dv-servicios-card">
-      <div class="card-header card-no-border pb-0">
+      <div
+        ref="toolbarSentinel"
+        class="dv-toolbar-sentinel"
+        aria-hidden="true"
+      ></div>
+      <div
+        class="card-header card-no-border pb-0 dv-servicios-toolbar-header"
+        :class="{
+          'is-floating': toolbarFlotante && !toolbarOculta,
+          'is-oculta': toolbarOculta,
+        }"
+      >
+        <button
+          v-if="toolbarFlotante && !toolbarOculta"
+          class="btn dv-toolbar-ocultar"
+          type="button"
+          title="Ocultar barra de herramientas"
+          aria-label="Ocultar barra de herramientas"
+          @click="toolbarOculta = true"
+        >
+          <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
+        </button>
         <ServiciosToolbar
           :seleccionados="seleccion.length"
           :permisos="permisos"
@@ -1300,12 +1555,16 @@ onBeforeUnmount(() => {
           :mes-seleccionado="filtrosActivos.mes"
           :mostrar-copias="mostrarCopias"
           :puede-crear-plus="puedeCrearPlus"
+          puede-resumenes
+          :puede-facturar="puedeFacturar"
           :bloquear-acciones="soloPlusSeleccionados"
           @update:mostrar-copias="cambiarMostrarCopias"
           @update:busqueda="busqueda = $event"
           @nuevo="abrirNuevo"
           @nuevo-plus="abrirNuevoPlus"
           @exportar="abrirExportar"
+          @resumenes="abrirResumenes"
+          @facturar="abrirFacturar"
           @aceptar="aceptarSeleccionados"
           @aceptar-mes="aceptarMesCompleto"
           @anular="anularSeleccionados"
@@ -1351,6 +1610,17 @@ onBeforeUnmount(() => {
     </div>
   </div>
 
+  <button
+    v-if="toolbarOculta"
+    class="btn dv-toolbar-mostrar"
+    type="button"
+    title="Mostrar barra de herramientas"
+    aria-label="Mostrar barra de herramientas"
+    @click="mostrarToolbar"
+  >
+    <i class="fa-solid fa-bars" aria-hidden="true"></i>
+  </button>
+
   <ServiciosFiltersModal
     v-if="filtrosAbiertos"
     :filtros="filtrosActivos"
@@ -1374,6 +1644,48 @@ onBeforeUnmount(() => {
     :error="exportError"
     @close="exportAbierto = false"
     @export="exportarServicios"
+  />
+
+  <ServiciosResumenModal
+    v-if="resumenAbierto"
+    :usuarios="usuarios"
+    :usuario-actual="user"
+    :roles-selector="resumenConfig.rolesConSelectorUsuario ?? []"
+    :cargando="resumenCargando"
+    :error="resumenError"
+    @close="resumenAbierto = false"
+    @generar="generarResumen"
+  />
+
+  <ServiciosResumenResultadoModal
+    v-if="resumenResultadoAbierto && resumenResultado"
+    :resumen="resumenResultado"
+    :desde-texto="fechaApiACorta(resumenResultado.desde)"
+    :hasta-texto="fechaApiACorta(resumenResultado.hasta)"
+    :usuario-label="resumenUsuarioLabel"
+    :configuracion="resumenConfig"
+    :etiquetas-resultados="etiquetas.resultados"
+    :roles-validacion="rolesValidacion"
+    @close="cerrarResumenResultado"
+  />
+
+  <ServiciosFacturarModal
+    v-if="facturarAbierto"
+    :usuarios="usuarios"
+    :roles-excluir-propietario="facturacionConfig.rolesExcluirPropietario ?? []"
+    :cargando="facturando"
+    :error="facturarError"
+    @close="facturarAbierto = false"
+    @generar="generarFacturacion"
+  />
+
+  <ServiciosFacturacionResultadoModal
+    v-if="facturacionResultadoAbierto && facturacionResultado"
+    :resultado="facturacionResultado"
+    :desde-texto="fechaApiACorta(facturacionResultado.desde)"
+    :hasta-texto="fechaApiACorta(facturacionResultado.hasta)"
+    :usuario-label="facturacionUsuarioLabel"
+    @close="facturacionResultadoAbierto = false"
   />
 
   <ServicioFormModal

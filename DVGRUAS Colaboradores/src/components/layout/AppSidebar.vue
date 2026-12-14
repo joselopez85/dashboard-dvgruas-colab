@@ -6,6 +6,8 @@ import { useAuth } from '@/stores/auth';
 
 const { hasMenuAccess } = useAuth();
 
+const emit = defineEmits(['navegar']);
+
 /**
  * Filtra el menú según `permissions.menu_access` del usuario conectado.
  * Los items sin `access` son visibles para todos los usuarios con sesión.
@@ -41,7 +43,7 @@ const sections = computed(() =>
               <h5 class="sidebar-title f-w-700">{{ section.title }}</h5>
             </div>
           </li>
-          <SideMenu :items="section.items" />
+          <SideMenu :items="section.items" @navegar="emit('navegar')" />
         </template>
       </ul>
     </div>

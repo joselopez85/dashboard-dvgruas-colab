@@ -9,6 +9,8 @@ const props = defineProps({
   },
 });
 
+const emit = defineEmits(['navegar']);
+
 const route = useRoute();
 const openMap = reactive({});
 
@@ -69,7 +71,9 @@ watch(
 
         <ul class="sidebar-submenu" :style="{ display: isOpen(item) ? 'block' : 'none' }">
           <li v-for="child in item.children" :key="child.label">
-            <RouterLink :to="child.to">{{ child.label }}</RouterLink>
+            <RouterLink :to="child.to" @click="emit('navegar')">
+              {{ child.label }}
+            </RouterLink>
           </li>
         </ul>
       </template>
@@ -80,6 +84,7 @@ watch(
         class="sidebar-link"
         :class="{ active: isActive(item) }"
         :to="item.to"
+        @click="emit('navegar')"
       >
         <svg class="stroke-icon">
           <use :href="iconUrl(item.icon)"></use>

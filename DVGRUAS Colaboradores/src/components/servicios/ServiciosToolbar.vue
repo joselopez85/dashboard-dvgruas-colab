@@ -12,6 +12,8 @@ const props = defineProps({
   mesSeleccionado: { type: String, default: '' },
   mostrarCopias: { type: Boolean, default: true },
   puedeCrearPlus: { type: Boolean, default: false },
+  puedeResumenes: { type: Boolean, default: false },
+  puedeFacturar: { type: Boolean, default: false },
   bloquearAcciones: { type: Boolean, default: false },
 });
 
@@ -24,6 +26,8 @@ const emit = defineEmits([
   'aceptar-mes',
   'anular',
   'acciones',
+  'resumenes',
+  'facturar',
   'filtros',
   'refresh',
   'exportar',
@@ -44,6 +48,8 @@ const hayGestion = computed(
   () =>
     props.puedeAceptarServicios ||
     props.puedeAceptarMes ||
+    props.puedeResumenes ||
+    props.puedeFacturar ||
     props.permisos.crud ||
     puedeAcciones.value,
 );
@@ -281,6 +287,35 @@ onBeforeUnmount(() => {
             >
               <i class="fa-solid fa-bolt me-2" aria-hidden="true"></i>
               Calcular / tarificar
+            </button>
+          </li>
+
+          <li v-if="puedeResumenes">
+            <button
+              class="dropdown-item"
+              type="button"
+              role="menuitem"
+              :disabled="loading"
+              @click="ejecutar('resumenes')"
+            >
+              <i class="fa-solid fa-file-lines me-2" aria-hidden="true"></i>
+              Resúmenes
+            </button>
+          </li>
+
+          <li v-if="puedeFacturar">
+            <button
+              class="dropdown-item"
+              type="button"
+              role="menuitem"
+              :disabled="loading"
+              @click="ejecutar('facturar')"
+            >
+              <i
+                class="fa-solid fa-file-invoice-dollar me-2"
+                aria-hidden="true"
+              ></i>
+              Facturar
             </button>
           </li>
         </ul>

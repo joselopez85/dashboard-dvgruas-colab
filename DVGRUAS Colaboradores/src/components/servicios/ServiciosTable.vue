@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import ClickTooltip from "@/components/ui/ClickTooltip.vue";
+import { useAuth } from "@/stores/auth";
 import { config } from "../../../config";
 import {
   TAMANOS_PAGINA,
@@ -51,6 +52,7 @@ const emit = defineEmits([
 
 // Si un archivo configurado falta o falla, se usa el círculo de iniciales.
 const iconosClienteFallidos = ref(new Set());
+const { user } = useAuth();
 
 function iconoClienteFila(fila) {
   const src = iconoCliente(fila?.cliente);
@@ -69,9 +71,65 @@ function estiloInicialesCliente(fila) {
   return colorInicialesCliente(fila?.cliente);
 }
 
-const totalColumnas = computed(
-  () => 13 + (props.permisos.verImporte ? 1 : 0),
+const tarifaUsuario = computed(() =>
+  String(user.value?.tarifa ?? "").toUpperCase().trim(),
 );
+
+/** `true` si la tarifa del usuario autenticado oculta esa columna. */
+function ocultaColumnaTabla(clave) {
+  const tarifas = (
+    config.servicios?.vistas?.tablaServicios?.[clave]
+      ?.ocultarEnTarifasUsuarios ?? []
+  ).map((tarifa) => String(tarifa ?? "").toUpperCase().trim());
+
+  return tarifas.includes(tarifaUsuario.value);
+}
+
+const mostrarColumnaCantidad = computed(
+  () => !ocultaColumnaTabla("Cantidad"),
+);
+const mostrarColumnaValorFijo = computed(
+  () => !ocultaColumnaTabla("ValorFijo"),
+);
+const mostrarColumnaKmsValor = computed(
+  () => !ocultaColumnaTabla("KmsValor"),
+);
+
+/** Columna especial VR. REAL: rol permitido y permiso de valor real. */
+const mostrarColumnaValorReal = computed(() => {
+  if (props.permisos.verValorReal !== true) return false;
+
+  const normalizar = (valor) => String(valor ?? "").toUpperCase().trim();
+  const roles = (
+    config.servicios?.vistas?.tablaServicios?.columnasEspeciales
+      ?.mostrarColumnaValorRealRolesUsuarios ?? []
+  ).map(normalizar);
+
+  return roles.includes(normalizar(user.value?.role));
+});
+
+const columnasOcultas = computed(
+  () =>
+    [
+      mostrarColumnaCantidad,
+      mostrarColumnaValorFijo,
+      mostrarColumnaKmsValor,
+    ].filter((visible) => !visible.value).length,
+);
+
+const totalColumnas = computed(
+  () =>
+    13 -
+    columnasOcultas.value +
+    (props.permisos.verImporte ? 1 : 0) +
+    (mostrarColumnaValorReal.value ? 1 : 0),
+);
+
+function valorRealFila(fila) {
+  return (
+    (Number(fila?.valor_real) || 0) + (Number(fila?.valor_kms) || 0)
+  );
+}
 
 const estadoRegreso = computed(
   () => config.servicios?.btnRecuperarServicios?.regresarEstado ?? "CONFR",
@@ -172,6 +230,15 @@ function esDestacada(fila) {
 
   return props.destacados.some(
     (destacado) => String(destacado) === clave || String(destacado) === idBase,
+  );
+}
+
+/** `true` si el estado del servicio coincide con el indicado. */
+function estadoEs(fila, estado) {
+  return (
+    String(fila?.estado_servicio ?? "")
+      .toUpperCase()
+      .trim() === estado
   );
 }
 
@@ -298,9 +365,15 @@ function importeColumna(fila) {
             <th>Resultado</th>
             <th>Estado</th>
             <th>Fecha fin</th>
-            <th class="text-end">Cantidad</th>
-            <th class="text-end">Valor fijo</th>
-            <th class="text-end">Kms / valor</th>
+            <th v-if="mostrarColumnaCantidad" class="text-end">Cantidad</th>
+            <th
+              v-if="mostrarColumnaValorReal"
+              class="text-end dv-columna-especial"
+            >
+              VR. REAL
+            </th>
+            <th v-if="mostrarColumnaValorFijo" class="text-end">Valor fijo</th>
+            <th v-if="mostrarColumnaKmsValor" class="text-end">Kms / valor</th>
             <th v-if="permisos.verImporte" class="text-end">Importe</th>
             <th>Tarifa</th>
             <th class="text-center">Opciones</th>
@@ -314,6 +387,8 @@ function importeColumna(fila) {
             :class="{
               'is-selected': seleccion.includes(idDe(fila)),
               'is-validated': importeValidado(fila),
+              'is-acept': estadoEs(fila, 'ACEPT'),
+              'is-factu': estadoEs(fila, 'FACTU'),
               'is-flash': esDestacada(fila),
             }"
             :style="{ color: colorFila(fila) }"
@@ -421,11 +496,15 @@ function importeColumna(fila) {
               {{ fechaCorta(fila.fecha_finalizado) }}
             </td>
 
-            <td class="text-end">
+            <td v-if="mostrarColumnaCantidad" class="text-end">
               {{ columnaOculta(fila, "CANTIDAD") ? "─" : (fila.cantidad ?? "—") }}
             </td>
 
-            <td class="text-end">
+            <td v-if="mostrarColumnaValorReal" class="text-end">
+              {{ esServicioPlus(fila) ? "─" : formatoImporte(valorRealFila(fila)) }}
+            </td>
+
+            <td v-if="mostrarColumnaValorFijo" class="text-end">
               <span v-if="columnaOculta(fila, 'VALOR FIJO')">─</span>
               <ClickTooltip
                 v-else-if="importePendiente(fila)"
@@ -436,7 +515,7 @@ function importeColumna(fila) {
               <span v-else>{{ formatoImporte(fila.valor_fijo ?? 0) }}</span>
             </td>
 
-            <td class="text-end">
+            <td v-if="mostrarColumnaKmsValor" class="text-end">
               <div v-if="columnaOculta(fila, 'KMS/VALOR')" class="f-w-600">
                 ─
               </div>

@@ -7,13 +7,18 @@ import AppSidebar from '@/components/layout/AppSidebar.vue';
 import { useSidebar } from '@/composables/useSidebar';
 
 const route = useRoute();
-const { isOpen, isMobile, toggle, close } = useSidebar();
+const { sidebarOculto, isMobile, toggle, ocultar } = useSidebar();
 
-// Al navegar en móvil, cerramos el menú para dejar ver el contenido.
+/** En móvil/tablet cerramos el menú para dejar ver el contenido. */
+function cerrarEnMovil() {
+  if (isMobile.value) ocultar();
+}
+
+// Red de seguridad: atrás/adelante del navegador, enlaces externos al menú, etc.
 watch(
   () => route.fullPath,
   () => {
-    if (isMobile.value) close();
+    cerrarEnMovil();
   },
 );
 </script>
@@ -22,12 +27,12 @@ watch(
   <div
     class="page-wrapper compact-wrapper"
     id="pageWrapper"
-    :class="{ 'sidebar-open': isOpen }"
+    :class="{ 'sidebar-open': sidebarOculto }"
   >
     <AppHeader @toggle-sidebar="toggle" />
 
     <div class="page-body-wrapper">
-      <AppSidebar />
+      <AppSidebar @navegar="cerrarEnMovil" />
       <div class="page-body">
         <RouterView />
       </div>
@@ -36,9 +41,9 @@ watch(
 
     <!-- Fondo oscuro al abrir el sidebar en móvil -->
     <div
-      v-if="isMobile && !isOpen"
+      v-if="isMobile && !sidebarOculto"
       class="dv-sidebar-backdrop"
-      @click="close"
+      @click="ocultar"
     ></div>
   </div>
 </template>

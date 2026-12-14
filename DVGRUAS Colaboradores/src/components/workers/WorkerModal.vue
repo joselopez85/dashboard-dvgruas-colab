@@ -10,17 +10,20 @@ import {
 import WorkerCalculadorForm from './WorkerCalculadorForm.vue';
 import WorkerExtractorForm from './WorkerExtractorForm.vue';
 import WorkerLogger from './WorkerLogger.vue';
+import WorkerResolverForm from './WorkerResolverForm.vue';
 import WorkerTarificadorForm from './WorkerTarificadorForm.vue';
 import { compareDates, parseDate, todayValue } from '@/composables/useDatepicker';
 import { alert as swalAlert, confirm, toastError, toastInfo } from '@/composables/useSwal';
 import {
   buildJobPayload,
+  buildWorkerSteps,
   defaultFilters,
 } from '@/config/workers';
 import {
   cancelWorkerJob,
   getWorkerJob,
   startWorkerJob,
+  startWorkerSequence,
 } from '@/stores/workers';
 
 const props = defineProps({
@@ -34,6 +37,7 @@ const emit = defineEmits(['close']);
 
 const FORM_COMPONENTS = {
   extractor: WorkerExtractorForm,
+  resolver: WorkerResolverForm,
   calculador: WorkerCalculadorForm,
   tarificador: WorkerTarificadorForm,
 };
@@ -85,6 +89,36 @@ const isExecuting = computed(() =>
   ['starting', 'running'].includes(status.value),
 );
 
+const ESTADOS_PASO = {
+  pending: 'Pendiente',
+  starting: 'Iniciando',
+  running: 'En ejecución',
+  completed: 'Completado',
+  error: 'Error',
+  cancelled: 'Cancelado',
+  conflict: 'Conflicto',
+};
+
+/** Paso en curso de una secuencia (p. ej. Resolver). */
+const pasoActual = computed(() => {
+  const pasos = slot.value?.pasos;
+
+  if (!Array.isArray(pasos) || pasos.length === 0) return null;
+
+  const indice = Math.min(
+    Math.max(Number(slot.value?.actual) || 0, 0),
+    pasos.length - 1,
+  );
+  const paso = pasos[indice] ?? {};
+
+  return {
+    numero: indice + 1,
+    total: pasos.length,
+    etiqueta: paso.etiqueta || '',
+    estado: ESTADOS_PASO[paso.status] ?? paso.status ?? '',
+  };
+});
+
 function validate() {
   validationError.value = '';
   fromError.value = false;
@@ -124,10 +158,16 @@ async function execute() {
   if (isRunning.value) return;
   if (!validate()) return;
 
-  const payload = buildJobPayload(props.worker, filters);
-
   try {
-    await startWorkerJob(props.worker.id, payload);
+    const pasos = buildWorkerSteps(props.worker);
+
+    if (pasos) {
+      await startWorkerSequence(props.worker.id, pasos);
+    } else {
+      const payload = buildJobPayload(props.worker, filters);
+      await startWorkerJob(props.worker.id, payload);
+    }
+
     toastInfo('Worker lanzado', `${props.worker.title} se está ejecutando.`);
   } catch (error) {
     toastError(
@@ -298,6 +338,18 @@ function iconUrl(icon) {
               role="alert"
             >
               {{ validationError }}
+            </div>
+
+            <div
+              v-if="pasoActual"
+              class="d-flex flex-wrap align-items-center gap-2 mt-4"
+              role="status"
+            >
+              <span class="dv-status dv-status--info">
+                Paso {{ pasoActual.numero }} de {{ pasoActual.total }}
+              </span>
+              <strong>{{ pasoActual.etiqueta }}</strong>
+              <span class="text-muted">{{ pasoActual.estado }}</span>
             </div>
 
             <WorkerLogger class="mt-4" :job="slot" />

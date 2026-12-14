@@ -13,6 +13,11 @@
   --dv-primary-soft: #dfe4f6;
   /* Fondo de filas con importes validados */
   --dv-validated-bg: #e5fcf6;
+  /* Fondos de filas por estado: ACEPT (amarillo claro) y FACTU (lila claro) */
+  --dv-acept-bg: #fff8e1;
+  --dv-acept-bg-hover: #fff1c2;
+  --dv-factu-bg: #f0e8fb;
+  --dv-factu-bg-hover: #e6d9f7;
   /* Botón Gestionar: verde corporativo */
   --dv-gestion-bg: #2f9e5a;
   --dv-gestion-bg-hover: #288a4e;
@@ -24,6 +29,17 @@
   --dv-gestion-disabled-bg: #d7ebdd;
   --dv-gestion-disabled-border: #c4ddcd;
   --dv-gestion-disabled-text: #5e7d69;
+  /* Botón Retroceder validación: naranja corporativo */
+  --dv-retroceder-bg: #ed8b31;
+  --dv-retroceder-bg-hover: #d97a22;
+  --dv-retroceder-bg-active: #c26a1a;
+  --dv-retroceder-border: #ed8b31;
+  --dv-retroceder-border-hover: #d97a22;
+  --dv-retroceder-text: #ffffff;
+  --dv-retroceder-focus: rgba(237, 139, 49, 0.3);
+  --dv-retroceder-disabled-bg: #f7dfc9;
+  --dv-retroceder-disabled-border: #efcfb0;
+  --dv-retroceder-disabled-text: #8a6a4b;
 
   /* Variables que consume la plantilla Admiro */
   --theme-default: var(--dv-primary);
@@ -56,6 +72,20 @@ body.dark-only,
   --dv-gestion-disabled-bg: #24382d;
   --dv-gestion-disabled-border: #30493b;
   --dv-gestion-disabled-text: #7f9b8b;
+  --dv-acept-bg: #3a3320;
+  --dv-acept-bg-hover: #4a4127;
+  --dv-factu-bg: #2e2540;
+  --dv-factu-bg-hover: #3a2f52;
+  --dv-retroceder-bg: #f2a052;
+  --dv-retroceder-bg-hover: #e68f3d;
+  --dv-retroceder-bg-active: #d97a22;
+  --dv-retroceder-border: #f2a052;
+  --dv-retroceder-border-hover: #e68f3d;
+  --dv-retroceder-text: #2b1a0b;
+  --dv-retroceder-focus: rgba(242, 160, 82, 0.35);
+  --dv-retroceder-disabled-bg: #3a2c1f;
+  --dv-retroceder-disabled-border: #4a3828;
+  --dv-retroceder-disabled-text: #8f7a63;
 }
 
 /* --------------------------------------------------------------------------
@@ -177,6 +207,31 @@ body.dark-only,
 .dv-header-logo {
   max-height: 38px;
   width: auto;
+}
+
+/* Cabecera: logo negro por debajo de 1200px y claro desde 1200px. */
+@media (max-width: 1199.98px) {
+  .page-header .logo-wrapper .light-logo,
+  body.dark-only .page-header .logo-wrapper .light-logo {
+    display: none !important;
+  }
+
+  .page-header .logo-wrapper .dark-logo,
+  body.dark-only .page-header .logo-wrapper .dark-logo {
+    display: inline-block !important;
+  }
+}
+
+@media (min-width: 1200px) {
+  .page-header .logo-wrapper .light-logo,
+  body.dark-only .page-header .logo-wrapper .light-logo {
+    display: inline-block !important;
+  }
+
+  .page-header .logo-wrapper .dark-logo,
+  body.dark-only .page-header .logo-wrapper .dark-logo {
+    display: none !important;
+  }
 }
 
 .dv-user-avatar {
@@ -377,6 +432,16 @@ body.dark-only .dv-kpi-value {
   color: var(--dv-secondary);
 }
 
+.dv-worker-card__icon--success {
+  background-color: #e8f6ee;
+  color: #2f9e5a;
+}
+
+body.dark-only .dv-worker-card__icon--success {
+  background-color: #1f3527;
+  color: #7fe0a6;
+}
+
 .dv-worker-card__details li {
   display: flex;
   gap: 8px;
@@ -444,6 +509,39 @@ body.dark-only .dv-kpi-value {
 }
 
 body.dark-only .dv-servicios-dia-scroll thead th {
+  background-color: #1f253f;
+}
+
+/* Tablas del modal Resúmenes: filas 4 px más bajas y rayado configurable.
+   El color de las filas pares se pasa desde `config.servicios.resumenes`. */
+.dv-resumen-tabla td,
+.dv-resumen-tabla th {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.dv-resumen-tabla tbody tr:nth-child(even) > * {
+  background-color: var(--dv-resumen-fila-par, #c5c5c5);
+}
+
+body.dark-only .dv-resumen-tabla tbody tr:nth-child(even) > * {
+  background-color: var(--dv-resumen-fila-par-dark, #29304d);
+}
+
+/* Tabla 'Por tipo' del modal Resúmenes */
+.dv-resumen-tipos {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.dv-resumen-tipos thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: #ffffff;
+}
+
+body.dark-only .dv-resumen-tipos thead th {
   background-color: #1f253f;
 }
 
@@ -603,7 +701,40 @@ body.dark-only .dv-actividad-placeholder {
 .select2-container--default
   .select2-selection--single
   .select2-selection__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
   margin-right: 26px;
+  border-radius: 50%;
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 1;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.select2-container--default
+  .select2-selection--single
+  .select2-selection__clear:hover,
+.select2-container--default
+  .select2-selection--single
+  .select2-selection__clear:focus {
+  background-color: var(--dv-primary);
+  color: #ffffff;
+}
+
+body.dark-only
+  .select2-container--default
+  .select2-selection--single
+  .select2-selection__clear {
+  background-color: rgba(125, 146, 232, 0.22);
+  color: #dbe3ff;
 }
 
 .select2-container--default.select2-container--focus
@@ -745,11 +876,52 @@ body.dark-only .dv-actividad-placeholder {
   box-shadow: none;
 }
 
+/* Variante naranja corporativa del botón Retroceder validación. */
+.dv-btn-retroceder {
+  border: 1px solid var(--dv-retroceder-border);
+  background-color: var(--dv-retroceder-bg);
+  color: var(--dv-retroceder-text);
+  font-weight: 700;
+}
+
+.dv-btn-retroceder:hover,
+.dv-btn-retroceder:focus {
+  border-color: var(--dv-retroceder-border-hover);
+  background-color: var(--dv-retroceder-bg-hover);
+  color: var(--dv-retroceder-text);
+}
+
+.dv-btn-retroceder:focus-visible {
+  border-color: var(--dv-retroceder-border-hover);
+  background-color: var(--dv-retroceder-bg-hover);
+  color: var(--dv-retroceder-text);
+  box-shadow: 0 0 0 0.2rem var(--dv-retroceder-focus);
+  outline: 0;
+}
+
+.dv-btn-retroceder:active,
+.dv-btn-retroceder.active {
+  border-color: var(--dv-retroceder-bg-active);
+  background-color: var(--dv-retroceder-bg-active);
+  color: var(--dv-retroceder-text);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.18);
+}
+
+.dv-btn-retroceder:disabled,
+.dv-btn-retroceder.disabled {
+  border-color: var(--dv-retroceder-disabled-border);
+  background-color: var(--dv-retroceder-disabled-bg);
+  color: var(--dv-retroceder-disabled-text);
+  opacity: 1;
+  box-shadow: none;
+}
+
 .dv-gestion-dropdown .dropdown-menu {
   left: auto;
   right: 0;
   min-width: 15rem;
   z-index: 1055;
+  border: 1px solid #e0e0e0;
 }
 
 /* El theme aplica opacity 0.6 a todos los dropdown-item; aquí se anula. */
@@ -796,6 +968,111 @@ body.dark-only .dv-actividad-placeholder {
 .dv-servicios-toolbar__copias {
   margin-bottom: 0;
   white-space: nowrap;
+}
+
+/* Toolbar flotante de /servicios al perder de vista la original. */
+.dv-toolbar-sentinel {
+  height: 0;
+}
+
+.dv-servicios-toolbar-header {
+  position: relative;
+  transition:
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.dv-servicios-toolbar-header.is-floating {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-right: 44px;
+  background-color: #ffffff;
+  border-bottom: 1px solid var(--light-border);
+  box-shadow: 0 6px 18px rgba(24, 36, 81, 0.12);
+}
+
+body.dark-only .dv-servicios-toolbar-header.is-floating {
+  background-color: #1f253f;
+  border-bottom-color: #2c3557;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.dv-servicios-toolbar-header.is-oculta {
+  position: static;
+  box-shadow: none;
+}
+
+.dv-toolbar-ocultar {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--light-border);
+  border-radius: 50%;
+  background-color: #ffffff;
+  color: var(--dv-secondary);
+  box-shadow: 0 2px 6px rgba(24, 36, 81, 0.12);
+}
+
+.dv-toolbar-ocultar:hover,
+.dv-toolbar-ocultar:focus {
+  border-color: var(--dv-primary);
+  background-color: var(--dv-primary);
+  color: #ffffff;
+}
+
+body.dark-only .dv-toolbar-ocultar {
+  border-color: #3a4568;
+  background-color: #29304d;
+  color: #dbe3ff;
+}
+
+/* Botón fijo para recuperar la toolbar oculta (a la izquierda de TapTop). */
+.dv-toolbar-mostrar {
+  position: fixed;
+  right: 80px;
+  bottom: 30px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background-color: var(--theme-default, var(--dv-primary));
+  color: #ffffff;
+  box-shadow: 0 0 10px var(--theme-default, var(--dv-primary));
+  opacity: 0.85;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.dv-toolbar-mostrar:hover,
+.dv-toolbar-mostrar:focus {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+
+/* Con el menú lateral abierto en móvil, no tapar el menú. */
+@media (max-width: 1199.98px) {
+  .page-wrapper:not(.sidebar-open) .dv-servicios-toolbar-header.is-floating {
+    position: static;
+    box-shadow: none;
+  }
+
+  .page-wrapper:not(.sidebar-open) .dv-toolbar-ocultar {
+    display: none;
+  }
 }
 
 .dv-servicios-table-wrapper {
@@ -846,13 +1123,42 @@ body.dark-only .dv-servicios-loading {
   background-color: var(--dv-validated-bg);
 }
 
-/* La selección manda sobre el fondo de validado. */
+/* Estado ACEPT: fondo amarillo claro (con hover). */
+.dv-servicios-table tbody tr.is-acept > td {
+  background-color: var(--dv-acept-bg);
+}
+
+.dv-servicios-table tbody tr.is-acept:hover > td {
+  background-color: var(--dv-acept-bg-hover);
+}
+
+/* Estado FACTU: fondo lila claro (con hover). */
+.dv-servicios-table tbody tr.is-factu > td {
+  background-color: var(--dv-factu-bg);
+}
+
+.dv-servicios-table tbody tr.is-factu:hover > td {
+  background-color: var(--dv-factu-bg-hover);
+}
+
+/* La selección manda sobre el fondo de validado y de estado. */
 .dv-servicios-table tbody tr.is-selected > td {
   background-color: rgba(41, 61, 143, 0.08);
 }
 
 .dv-servicios-check {
   width: 38px;
+}
+
+/* Cabecera de la columna especial VR. REAL. */
+.dv-servicios-table thead th.dv-columna-especial {
+  background-color: #eef1fb;
+  color: var(--dv-secondary);
+}
+
+body.dark-only .dv-servicios-table thead th.dv-columna-especial {
+  background-color: #29304d;
+  color: #dbe3ff;
 }
 
 /* Checkbox del theme Admiro dentro de la tabla de servicios. */
@@ -1209,6 +1515,54 @@ body.dark-only .dv-autocomplete__list {
 .dv-detalle__validado i {
   flex: 0 0 auto;
   font-size: 15px;
+}
+
+/* Franja superior del detalle para servicios facturados/pagados */
+.dv-detalle__facturado {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: 1px solid #bfd3f5;
+  border-radius: 8px;
+  background-color: #eaf1fd;
+  color: #1d3f80;
+  font-weight: 600;
+}
+
+.dv-detalle__facturado i {
+  flex: 0 0 auto;
+  font-size: 15px;
+}
+
+body.dark-only .dv-detalle__facturado {
+  border-color: #2f4a78;
+  background-color: #1c2b47;
+  color: #bcd2ff;
+}
+
+/* Resumen de facturación masiva */
+.dv-facturacion-resumen {
+  display: grid;
+  grid-template-columns: minmax(130px, 180px) 1fr;
+  gap: 8px 16px;
+}
+
+.dv-facturacion-resumen dt {
+  color: #6c757d;
+  font-weight: 600;
+}
+
+.dv-facturacion-resumen dd {
+  margin: 0;
+  color: var(--dv-secondary);
+  font-weight: 600;
+}
+
+body.dark-only .dv-facturacion-resumen dd {
+  color: #dbe3ff;
 }
 
 .dv-detalle__section + .dv-detalle__section {
