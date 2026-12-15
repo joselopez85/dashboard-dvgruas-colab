@@ -8,6 +8,7 @@ import ServicioCantidadModal from "@/components/servicios/ServicioCantidadModal.
 import ServicioValorModal from "@/components/servicios/ServicioValorModal.vue";
 import ServicioKmsModal from "@/components/servicios/ServicioKmsModal.vue";
 import ServicioNumeroFacturaModal from "@/components/servicios/ServicioNumeroFacturaModal.vue";
+import ServicioRecorridoModal from "@/components/servicios/ServicioRecorridoModal.vue";
 import ServicioValoresRealesModal from "@/components/servicios/ServicioValoresRealesModal.vue";
 import { useAuth } from "@/stores/auth";
 import { useModalClose } from "@/composables/useModalClose";
@@ -75,6 +76,8 @@ const facturaModo = ref("crear");
 const guardandoFactura = ref(false);
 const valoresRealesAbierto = ref(false);
 const guardandoValoresReales = ref(false);
+const recorridoAbierto = ref(false);
+const guardandoRecorrido = ref(false);
 const origenRemotoAbierto = ref(false);
 let desmontado = false;
 
@@ -166,6 +169,32 @@ const puedeCambiarValoresReales = computed(() => {
 
   const estados = (
     reglasValoresReales.value.soloVisibleEnEstadosServicio ?? []
+  ).map(normalizar);
+  const estado = normalizar(servicioActual.value.estado_servicio);
+
+  if (estados.length > 0 && !estados.includes(estado)) return false;
+
+  return true;
+});
+
+/** Reglas del enlace para cambiar el recorrido (`config.servicios.recorrido`). */
+const reglasRecorrido = computed(() => config.servicios?.recorrido ?? {});
+
+const puedeEditarRecorrido = computed(() => {
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
+  const rol = normalizar(user.value?.role);
+  const roles = (
+    reglasRecorrido.value.puedenActualizarRecorridoRoles ?? []
+  ).map(normalizar);
+
+  if (roles.length > 0 && !roles.includes(rol)) return false;
+  if (props.permisos.crud !== true && rol !== "ADMIN") return false;
+
+  const estados = (
+    reglasRecorrido.value.visibleSoloEnEstadosServicio ?? []
   ).map(normalizar);
   const estado = normalizar(servicioActual.value.estado_servicio);
 
@@ -422,6 +451,11 @@ const grupos = computed(() => {
         {
           label: "Provincia destino",
           value: valor(servicio.destino_provincia),
+        },
+        {
+          label: "Recorrido",
+          value: etiqueta(config.recorridos, servicio.recorrido, "-"),
+          accion: "recorrido",
         },
       ],
     },
@@ -1278,6 +1312,99 @@ async function guardarValoresReales(valores) {
     guardandoValoresReales.value = false;
   }
 }
+
+/**
+ * Cambia el recorrido del servicio y, si se marca, lo tarifica después con
+ * forzar=true. Pide confirmación previa.
+ */
+async function guardarRecorrido({ recorrido, tarificar }) {
+  if (guardandoRecorrido.value) return;
+
+  const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+  const etiquetaRecorrido = etiqueta(
+    config.recorridos,
+    recorrido,
+    recorrido,
+  );
+  const avisoTarifa = tarificar
+    ? " Después se tarificará el servicio con <strong>forzar=true</strong>."
+    : "";
+  const confirmado = await confirm({
+    icon: "warning",
+    title: "¿Cambiar el recorrido?",
+    html: `El recorrido pasará a <strong>${etiquetaRecorrido}</strong>.${avisoTarifa}`,
+    confirmText: "Sí, cambiar",
+    cancelText: "Cancelar",
+    danger: true,
+  });
+
+  if (!confirmado) return;
+
+  guardandoRecorrido.value = true;
+
+  try {
+    const respuesta = await serviciosService.actualizar(id, { recorrido });
+    const actualizado =
+      respuesta?.servicio && typeof respuesta.servicio === "object"
+        ? respuesta.servicio
+        : null;
+
+    servicioActual.value = {
+      ...servicioActual.value,
+      recorrido,
+      ...(actualizado ?? {}),
+    };
+    recorridoAbierto.value = false;
+
+    let tarificado = false;
+
+    if (tarificar) {
+      try {
+        const respTarifa = await serviciosService.tarificar(id, {
+          forzar: true,
+        });
+
+        if (respTarifa?.servicio) {
+          servicioActual.value = {
+            ...servicioActual.value,
+            ...respTarifa.servicio,
+          };
+        } else {
+          await recargarDetalle();
+        }
+
+        tarificado = true;
+      } catch (errorTarifa) {
+        await swalAlert(
+          "error",
+          "Recorrido actualizado, pero no se pudo tarificar",
+          errorTarifa?.message || "Inténtalo de nuevo.",
+        );
+      }
+    }
+
+    await nextTick();
+
+    if (tarificado) {
+      toastSuccess(
+        "Recorrido actualizado y tarificado",
+        "El servicio se ha tarificado con el nuevo recorrido.",
+      );
+    } else {
+      toastSuccess("Recorrido actualizado", "El recorrido se ha guardado.");
+    }
+
+    emit("actualizado", id, true);
+  } catch (error) {
+    await swalAlert(
+      "error",
+      "No se pudo cambiar el recorrido",
+      error?.message || "Inténtalo de nuevo.",
+    );
+  } finally {
+    guardandoRecorrido.value = false;
+  }
+}
 </script>
 
 <template>
@@ -1291,7 +1418,8 @@ async function guardarValoresReales(valores) {
       validando ||
       retarificando ||
       guardandoFactura ||
-      guardandoValoresReales
+      guardandoValoresReales ||
+      guardandoRecorrido
     "
     @close="emit('close')"
   >
@@ -1335,7 +1463,21 @@ async function guardarValoresReales(valores) {
         <dl class="dv-detalle__grid">
           <template v-for="campo in grupo.campos" :key="campo.label">
             <dt>{{ campo.label }}</dt>
-            <dd>{{ campo.value }}</dd>
+            <dd class="d-flex align-items-center gap-2">
+              <span>{{ campo.value }}</span>
+              <button
+                v-if="
+                  campo.accion === 'recorrido' && puedeEditarRecorrido
+                "
+                class="btn btn-link btn-sm p-0"
+                type="button"
+                title="Cambiar recorrido"
+                aria-label="Cambiar recorrido"
+                @click="recorridoAbierto = true"
+              >
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+              </button>
+            </dd>
           </template>
         </dl>
       </section>
@@ -1625,6 +1767,14 @@ async function guardarValoresReales(valores) {
     :auto-tarifica="autoTarificaCantidad"
     @close="cantidadAbierta = false"
     @guardar="guardarCantidad"
+  />
+
+  <ServicioRecorridoModal
+    v-if="recorridoAbierto"
+    :recorrido-actual="servicioActual.recorrido ?? ''"
+    :guardando="guardandoRecorrido"
+    @close="recorridoAbierto = false"
+    @guardar="guardarRecorrido"
   />
 
   <ServicioValoresRealesModal

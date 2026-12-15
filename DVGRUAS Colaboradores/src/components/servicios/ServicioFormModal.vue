@@ -116,8 +116,9 @@ const coordinadoresUsuario = computed(() =>
     : [],
 );
 
+/** Solo para altas (crear o duplicar): nunca al editar un servicio existente. */
 const mostrarCopiarCoordinadores = computed(
-  () => coordinadoresUsuario.value.length > 0,
+  () => !esEdicion.value && coordinadoresUsuario.value.length > 0,
 );
 
 const tituloModal = computed(() => {
@@ -553,7 +554,11 @@ async function enviar() {
     ? formularioACambios(formulario, props.servicio)
     : formularioACrear(formulario);
 
-  if (mostrarCopiarCoordinadores.value && copiarCoordinadores.value) {
+  if (
+    !esEdicion.value &&
+    mostrarCopiarCoordinadores.value &&
+    copiarCoordinadores.value
+  ) {
     payload.copiar_coordinadores = true;
   }
 

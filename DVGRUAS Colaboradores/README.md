@@ -336,8 +336,9 @@ cargado desde los assets de la plantilla.
   y muestra el toast «Servicio resuelto». PLUS queda fuera.
 - **Coordinadores**: si el usuario propietario tiene
   `usuarios.opciones.coordinadores`, el formulario muestra el checkbox de copia
-  y envía `copiar_coordinadores`. Las copias se crean como filas independientes
-  de `servicios`; editar o anular el original no las modifica.
+  solo al crear o duplicar (oculto al editar) y envía `copiar_coordinadores`.
+  Las copias se crean como filas independientes de `servicios`; editar o anular
+  el original no las modifica.
 - **Edición** (`PATCH /servicios/:id_servicio`): botón en cada fila; solo para
   estados de `config.servicios.edicion.estadosEditanServicios`. Expediente e
   Id. interno no se pueden modificar. Plataforma queda deshabilitada.
@@ -431,6 +432,11 @@ cargado desde los assets de la plantilla.
   `importes.ocultarIconosEdicionImportesYOtrosSiEsValidado` es `true`, un
   servicio validado oculta los iconos de Cantidad, Valor del servicio y Kms por
   ruta, además de Re-tarificar. Vuelven al usar **Retroceder validación**.
+- **Recorrido** (`config.servicios.recorrido`): campo al final de «Recogida y
+  entrega» con la etiqueta de `config.recorridos` y enlace de edición según rol
+  y estado. El modal permite elegir otro recorrido y marcar «¿Tarificar servicio
+  después de cambiar recorrido?»; confirma con SweetAlert, hace
+  `PATCH /servicios/:id` y, si está marcado, tarifica con `forzar=true`.
 - **Valores reales** (`importes.btnCambiarValoresReales`): botón del detalle
   para ADMIN en estado SINCA sin importe validado. Edita `valor_real` (> 0),
   `kms` (>= 0) y `valor_kms` (>= 0) con confirmación; pasa el servicio a

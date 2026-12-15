@@ -14,6 +14,13 @@ export const config = {
       codigo: "RACE-IAS-25",
     },
   ],
+  recorridos: {
+    "b-r-d-b": "Base - Recogida - Destino - Base",
+    "b-r-b": "Base - Recogida - Base",
+    "b-d-b": "Base - Destino - Base",
+    "ap-base": "Apertura de base",
+    cus: "Custodia/Estancia/Pupilaje",
+  },
   inactiveUsers: {
     // Color de texto de los usuarios inactivos en la tabla de usuarios (tb:usuarios)
     textColor: "#E95D40",
@@ -192,6 +199,14 @@ export const config = {
       // ha sido validado (tb:servicios.otros_parametros[JSONB] → debe tener la key 'validacion' que es el indicador de que está validado ese servicio)
       // por tanto, si 'importeServicioValidado' === true el botón sólo será visible (pintado) si el importe está validado. Si es false, el botón será pintado igual.
       importeServicioValidado: true,
+    },
+
+    // configuración del item 'Recorrido' en la sección 'Recogida y entrega' del modal 'ServicioDetalleModal'
+    recorrido: {
+      // Sólo pueden ver y ejecutar el botón de cambiar recorrido los usuarios autenticados cuyo rol encajen en esta lista
+      puedenActualizarRecorridoRoles: ["ADMIN"],
+      // Sólo pueden ver y ejecutar el botón de cambiar recorrido el(los) servicio(s) seleccionados cuyo estado encajen en esta lista
+      visibleSoloEnEstadosServicio: ["SINCA", "CALCU", "CONFR"],
     },
 
     // Sólo muestra el botón 'Detalle remoto' del modal 'ServicioDetalleModal' si el rol del usuario autenticado encaja en la lista de roles indicados aquí.

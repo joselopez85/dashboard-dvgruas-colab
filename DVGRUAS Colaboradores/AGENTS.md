@@ -258,6 +258,9 @@ Login real contra la tabla `usuarios`:
   cliente canónico `servicios.cliente` (no con `nombre_cliente`); al guardar,
   el backend resuelve el nombre contra `clientes` y rellena ambos campos.
   «Copiar de origen» también prioriza `cliente` sobre `nombreCliente`.
+  El checkbox **¿Copiar servicio a todos los coordinadores?** solo se muestra
+  al crear o duplicar, nunca al editar (y en edición no se envía
+  `copiar_coordinadores`).
 - **Resolver automático**: tras crear (Nuevo expediente), duplicar o editar un
   servicio desde `ServicioFormModal`, se llama en segundo plano a
   `POST /servicios/resolver-servicio` solo para ese id (tipo de vehículo y
@@ -369,6 +372,15 @@ Login real contra la tabla `usuarios`:
   `config.servicios.importes.ocultarIconosEdicionImportesYOtrosSiEsValidado`,
   un servicio validado oculta los iconos de Cantidad, Valor del servicio y Kms
   por ruta, además de Re-tarificar. Vuelven al usar **Retroceder validación**.
+- **Recorrido** (`config.servicios.recorrido`): el detalle muestra el campo
+  **Recorrido** en «Recogida y entrega» usando las etiquetas de
+  `config.recorridos` (si el código no está, muestra el código). El icono de
+  edición es visible para los roles de `puedenActualizarRecorridoRoles` en los
+  estados de `visibleSoloEnEstadosServicio`. Abre `ServicioRecorridoModal.vue`
+  (select con `config.recorridos`, opción del valor actual si no está listada y
+  checkbox «¿Tarificar servicio después de cambiar recorrido?»), confirma con
+  SweetAlert y hace `PATCH /servicios/:id` con `{ recorrido }`; si se marca,
+  ejecuta después `POST /servicios/tarificar-servicio` con `forzar=true`.
 - **Valores reales** (`config.servicios.importes.btnCambiarValoresReales`):
   botón del detalle visible para `soloVisibleParaRolesUsuarios` (ADMIN) cuando
   el estado está en `soloVisibleEnEstadosServicio` (SINCA) y el importe no está
