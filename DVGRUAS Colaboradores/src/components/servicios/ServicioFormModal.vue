@@ -1,5 +1,12 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from "vue";
 import AutocompleteInput from "@/components/ui/AutocompleteInput.vue";
 import DateTimeInput from "@/components/ui/DateTimeInput.vue";
 import ModalShell from "@/components/ui/ModalShell.vue";
@@ -236,7 +243,7 @@ const referencias = computed(() => {
   const lista = props.defAdmitidas?.referenciasDir;
   return Array.isArray(lista) && lista.length
     ? lista
-    : ["Dirección", "Base", "Taller", "Domicilio"];
+    : ["Dirección", "Base", "Taller", "Domicilio", "Parking"];
 });
 
 const vehiculosMapa = computed(() =>
@@ -376,7 +383,7 @@ function aplicarOrigen(origen) {
   if (fechaFinalizado) formulario.fecha_finalizado = fechaFinalizado;
 
   formulario.nombre_cliente =
-    texto(datoOrigen(servicio, "nombreCliente", "cliente")) ||
+    texto(datoOrigen(servicio, "cliente", "nombreCliente")) ||
     formulario.nombre_cliente;
   formulario.ref_recogida =
     texto(datoOrigen(servicio, "refRecogida", "ref_recogida")) ||
@@ -425,13 +432,17 @@ function aplicarOrigen(origen) {
   const ot = datoOrigen(servicio, "otrosParametros", "otros_parametros");
   if (ot && typeof ot === "object" && !Array.isArray(ot)) {
     formulario.nota_publica =
-      typeof ot.notaPublica === "string" ? ot.notaPublica : formulario.nota_publica;
+      typeof ot.notaPublica === "string"
+        ? ot.notaPublica
+        : formulario.nota_publica;
     formulario.observaciones =
       typeof ot.observaciones === "string"
         ? ot.observaciones
         : formulario.observaciones;
     formulario.nota_interna =
-      typeof ot.notaInterna === "string" ? ot.notaInterna : formulario.nota_interna;
+      typeof ot.notaInterna === "string"
+        ? ot.notaInterna
+        : formulario.nota_interna;
   }
 
   const vehiculo = props.tiposVehiculos.find(
@@ -476,17 +487,20 @@ function validar() {
 
   if (formulario.expediente.trim().length > 50) {
     errores.expediente = true;
-    mensajeValidacion.value = "El expediente no puede superar los 50 caracteres.";
+    mensajeValidacion.value =
+      "El expediente no puede superar los 50 caracteres.";
   }
 
   if (formulario.id_interno.trim().length > 100) {
     errores.id_interno = true;
-    mensajeValidacion.value = "El id interno no puede superar los 100 caracteres.";
+    mensajeValidacion.value =
+      "El id interno no puede superar los 100 caracteres.";
   }
 
   if (String(formulario.matricula ?? "").trim().length > 15) {
     errores.matricula = true;
-    mensajeValidacion.value = "La matrícula no puede superar los 15 caracteres.";
+    mensajeValidacion.value =
+      "La matrícula no puede superar los 15 caracteres.";
   }
 
   if (!RE_DATETIME.test(formulario.fecha_expediente)) {
@@ -504,7 +518,8 @@ function validar() {
     Number(formulario.cantidad) < 1
   ) {
     errores.cantidad = true;
-    mensajeValidacion.value = "La cantidad debe ser un número entero mayor o igual que 1.";
+    mensajeValidacion.value =
+      "La cantidad debe ser un número entero mayor o igual que 1.";
   }
 
   if (formulario.vehiculo && !formulario.tipo_vhc) {
@@ -1070,4 +1085,3 @@ onBeforeUnmount(() => {
     @completar="aplicarOrigen"
   />
 </template>
-

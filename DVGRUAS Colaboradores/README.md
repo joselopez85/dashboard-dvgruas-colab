@@ -329,6 +329,11 @@ cargado desde los assets de la plantilla.
   guarda `otros_parametros.usuario_creador` con id y nombre del usuario.
 - **Duplicar**: botón por fila. Abre el mismo formulario con los datos del
   servicio, añade `-001` a Expediente e Id. interno y guarda con `POST`.
+- **Resolver automático**: tras crear (Nuevo expediente), duplicar o editar un
+  servicio, se llama en segundo plano a `POST /servicios/resolver-servicio` solo
+  para ese id (geocoding de localidades y tipo de vehículo). Reintenta hasta 3
+  veces si el lock está ocupado; al terminar actualiza la fila, hace otro guiño
+  y muestra el toast «Servicio resuelto». PLUS queda fuera.
 - **Coordinadores**: si el usuario propietario tiene
   `usuarios.opciones.coordinadores`, el formulario muestra el checkbox de copia
   y envía `copiar_coordinadores`. Las copias se crean como filas independientes
@@ -426,6 +431,10 @@ cargado desde los assets de la plantilla.
   `importes.ocultarIconosEdicionImportesYOtrosSiEsValidado` es `true`, un
   servicio validado oculta los iconos de Cantidad, Valor del servicio y Kms por
   ruta, además de Re-tarificar. Vuelven al usar **Retroceder validación**.
+- **Valores reales** (`importes.btnCambiarValoresReales`): botón del detalle
+  para ADMIN en estado SINCA sin importe validado. Edita `valor_real` (> 0),
+  `kms` (>= 0) y `valor_kms` (>= 0) con confirmación; pasa el servicio a
+  `estadoActualizar` (CALCU) y el botón desaparece.
 - **Retroceder validación**: botón del detalle visible para
   `btnRetrocederImportesAceptados.soloVisibleParaRolesUsuarios` cuando el
   importe está validado. Doble confirmación, elimina

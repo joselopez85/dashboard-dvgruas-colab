@@ -229,6 +229,16 @@ export const config = {
       // Para volver a verlos el usuario debe retroceder la validación de los importes (botón 'Retroceder validación' si es visible, por supuesto)
       // se revisa desde tb:otros_parametros.validacion (si existe clave 'validacion')
       ocultarIconosEdicionImportesYOtrosSiEsValidado: true,
+      // Configuración del botón 'Valores reales' que permite cambiar manualmente los valores reales del servicios. Está ubicado en el modal 'ServicioDetalleModal'
+      // permite manipular: 'Valor real', 'Valor Kms' y 'Valor kms'
+      btnCambiarValoresReales: {
+        // Sólo visible en los usuarios autenticados cuyo rol encaje en esta lista.
+        soloVisibleParaRolesUsuarios: ["ADMIN"],
+        // Sólo visible cuando el estado del servicio seleccionado encaje en esta lista.
+        soloVisibleEnEstadosServicio: ["SINCA"],
+        // Al cambiar el valor el estado sel servicio se cambiará al siguiente estado establecido.
+        estadoActualizar: "CALCU",
+      },
     },
 
     vistas: {

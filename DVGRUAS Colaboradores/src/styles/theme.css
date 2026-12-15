@@ -40,6 +40,17 @@
   --dv-retroceder-disabled-bg: #f7dfc9;
   --dv-retroceder-disabled-border: #efcfb0;
   --dv-retroceder-disabled-text: #8a6a4b;
+  /* Botón Valores reales: lila claro */
+  --dv-valores-reales-bg: #f0e8fb;
+  --dv-valores-reales-bg-hover: #e6d9f7;
+  --dv-valores-reales-bg-active: #dccbf2;
+  --dv-valores-reales-border: #d9c6f0;
+  --dv-valores-reales-border-hover: #cdb7e8;
+  --dv-valores-reales-text: #4b2f73;
+  --dv-valores-reales-focus: rgba(125, 80, 190, 0.25);
+  --dv-valores-reales-disabled-bg: #f4effb;
+  --dv-valores-reales-disabled-border: #e7ddf5;
+  --dv-valores-reales-disabled-text: #9a8cb3;
 
   /* Variables que consume la plantilla Admiro */
   --theme-default: var(--dv-primary);
@@ -76,6 +87,16 @@ body.dark-only,
   --dv-acept-bg-hover: #4a4127;
   --dv-factu-bg: #2e2540;
   --dv-factu-bg-hover: #3a2f52;
+  --dv-valores-reales-bg: #3a2f52;
+  --dv-valores-reales-bg-hover: #453865;
+  --dv-valores-reales-bg-active: #4f4072;
+  --dv-valores-reales-border: #5a4a82;
+  --dv-valores-reales-border-hover: #6b5897;
+  --dv-valores-reales-text: #e3d7fb;
+  --dv-valores-reales-focus: rgba(176, 148, 230, 0.3);
+  --dv-valores-reales-disabled-bg: #322a45;
+  --dv-valores-reales-disabled-border: #443a5c;
+  --dv-valores-reales-disabled-text: #8b7fa3;
   --dv-retroceder-bg: #f2a052;
   --dv-retroceder-bg-hover: #e68f3d;
   --dv-retroceder-bg-active: #d97a22;
@@ -912,6 +933,45 @@ body.dark-only
   border-color: var(--dv-retroceder-disabled-border);
   background-color: var(--dv-retroceder-disabled-bg);
   color: var(--dv-retroceder-disabled-text);
+  opacity: 1;
+  box-shadow: none;
+}
+
+.dv-btn-valores-reales {
+  border: 1px solid var(--dv-valores-reales-border);
+  background-color: var(--dv-valores-reales-bg);
+  color: var(--dv-valores-reales-text);
+  font-weight: 700;
+}
+
+.dv-btn-valores-reales:hover,
+.dv-btn-valores-reales:focus {
+  border-color: var(--dv-valores-reales-border-hover);
+  background-color: var(--dv-valores-reales-bg-hover);
+  color: var(--dv-valores-reales-text);
+}
+
+.dv-btn-valores-reales:focus-visible {
+  border-color: var(--dv-valores-reales-border-hover);
+  background-color: var(--dv-valores-reales-bg-hover);
+  color: var(--dv-valores-reales-text);
+  box-shadow: 0 0 0 0.2rem var(--dv-valores-reales-focus);
+  outline: 0;
+}
+
+.dv-btn-valores-reales:active,
+.dv-btn-valores-reales.active {
+  border-color: var(--dv-valores-reales-bg-active);
+  background-color: var(--dv-valores-reales-bg-active);
+  color: var(--dv-valores-reales-text);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.12);
+}
+
+.dv-btn-valores-reales:disabled,
+.dv-btn-valores-reales.disabled {
+  border-color: var(--dv-valores-reales-disabled-border);
+  background-color: var(--dv-valores-reales-disabled-bg);
+  color: var(--dv-valores-reales-disabled-text);
   opacity: 1;
   box-shadow: none;
 }

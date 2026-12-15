@@ -8,6 +8,7 @@ import ServicioCantidadModal from "@/components/servicios/ServicioCantidadModal.
 import ServicioValorModal from "@/components/servicios/ServicioValorModal.vue";
 import ServicioKmsModal from "@/components/servicios/ServicioKmsModal.vue";
 import ServicioNumeroFacturaModal from "@/components/servicios/ServicioNumeroFacturaModal.vue";
+import ServicioValoresRealesModal from "@/components/servicios/ServicioValoresRealesModal.vue";
 import { useAuth } from "@/stores/auth";
 import { useModalClose } from "@/composables/useModalClose";
 import { usePanelConfig } from "@/stores/panelConfig";
@@ -72,6 +73,8 @@ const retrocediendo = ref(false);
 const facturaAbierta = ref(false);
 const facturaModo = ref("crear");
 const guardandoFactura = ref(false);
+const valoresRealesAbierto = ref(false);
+const guardandoValoresReales = ref(false);
 const origenRemotoAbierto = ref(false);
 let desmontado = false;
 
@@ -131,6 +134,45 @@ const puedeFacturarServicio = computed(
 const puedeCambiarNumeroFactura = computed(
   () => rolPuedeFacturar() && facturado.value,
 );
+
+/** Reglas del botón 'Valores reales' (`config.servicios.importes`). */
+const reglasValoresReales = computed(
+  () => config.servicios?.importes?.btnCambiarValoresReales ?? {},
+);
+
+const estadoDestinoValoresReales = computed(() => {
+  const estado = String(
+    reglasValoresReales.value.estadoActualizar ?? "CALCU",
+  ).trim();
+
+  return estado || "CALCU";
+});
+
+/** Visible por rol y estado (SINCA) y solo si el importe no está validado. */
+const puedeCambiarValoresReales = computed(() => {
+  if (validado.value) return false;
+
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
+  const rol = normalizar(user.value?.role);
+  const roles = (
+    reglasValoresReales.value.soloVisibleParaRolesUsuarios ?? []
+  ).map(normalizar);
+
+  if (roles.length > 0 && !roles.includes(rol)) return false;
+  if (props.permisos.crud !== true && rol !== "ADMIN") return false;
+
+  const estados = (
+    reglasValoresReales.value.soloVisibleEnEstadosServicio ?? []
+  ).map(normalizar);
+  const estado = normalizar(servicioActual.value.estado_servicio);
+
+  if (estados.length > 0 && !estados.includes(estado)) return false;
+
+  return true;
+});
 const edicionBloqueadaPorValidacion = computed(
   () =>
     config.servicios?.importes
@@ -1175,6 +1217,67 @@ async function guardarNumeroFactura(numero) {
     guardandoFactura.value = false;
   }
 }
+
+/**
+ * Guarda manualmente valor_real, kms y valor_kms y pasa el servicio al estado
+ * configurado (CALCU). Pide confirmación avisando de que no se podrá repetir.
+ */
+async function guardarValoresReales(valores) {
+  if (guardandoValoresReales.value) return;
+
+  const estadoDestino = estadoDestinoValoresReales.value;
+  const etiquetaEstado =
+    props.etiquetas?.estados?.[estadoDestino] ?? estadoDestino;
+  const confirmado = await confirm({
+    icon: "warning",
+    title: "¿Cambiar los valores reales?",
+    html: `Se guardarán el <strong>valor real</strong>, los <strong>kms</strong> y el <strong>valor kms</strong>. El servicio pasará al estado <strong>${etiquetaEstado}</strong> y estos valores ya no se podrán cambiar de nuevo (solo a través de la base de datos).`,
+    confirmText: "Sí, cambiar",
+    cancelText: "Cancelar",
+    danger: true,
+  });
+
+  if (!confirmado) return;
+
+  guardandoValoresReales.value = true;
+  const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+
+  try {
+    const cambios = {
+      valor_real: valores.valor_real,
+      kms: valores.kms,
+      valor_kms: valores.valor_kms,
+      estado_servicio: estadoDestino,
+    };
+    const respuesta = await serviciosService.actualizar(id, cambios);
+    const actualizado =
+      respuesta?.servicio && typeof respuesta.servicio === "object"
+        ? respuesta.servicio
+        : null;
+
+    servicioActual.value = {
+      ...servicioActual.value,
+      ...cambios,
+      ...(actualizado ?? {}),
+    };
+    valoresRealesAbierto.value = false;
+
+    await nextTick();
+    toastSuccess(
+      "Valores reales actualizados",
+      `El servicio pasa al estado ${etiquetaEstado}.`,
+    );
+    emit("actualizado", id, true);
+  } catch (error) {
+    await swalAlert(
+      "error",
+      "No se pudieron cambiar los valores reales",
+      error?.message || "Inténtalo de nuevo.",
+    );
+  } finally {
+    guardandoValoresReales.value = false;
+  }
+}
 </script>
 
 <template>
@@ -1183,7 +1286,13 @@ async function guardarNumeroFactura(numero) {
     title="Detalle del servicio"
     :subtitle="servicioActual.expediente || servicioActual.id_servicio"
     size="xl"
-    :busy="aceptando || validando || retarificando || guardandoFactura"
+    :busy="
+      aceptando ||
+      validando ||
+      retarificando ||
+      guardandoFactura ||
+      guardandoValoresReales
+    "
     @close="emit('close')"
   >
     <div class="dv-detalle">
@@ -1430,6 +1539,23 @@ async function guardarNumeroFactura(numero) {
       </button>
 
       <button
+        v-if="puedeCambiarValoresReales"
+        class="btn dv-btn-valores-reales d-inline-flex align-items-center gap-2"
+        type="button"
+        :disabled="
+          aceptando ||
+          validando ||
+          retarificando ||
+          guardandoFactura ||
+          guardandoValoresReales
+        "
+        @click="valoresRealesAbierto = true"
+      >
+        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+        Valores reales
+      </button>
+
+      <button
         v-if="puedeFacturarServicio"
         class="btn btn-outline-success d-inline-flex align-items-center gap-2"
         type="button"
@@ -1499,6 +1625,20 @@ async function guardarNumeroFactura(numero) {
     :auto-tarifica="autoTarificaCantidad"
     @close="cantidadAbierta = false"
     @guardar="guardarCantidad"
+  />
+
+  <ServicioValoresRealesModal
+    v-if="valoresRealesAbierto"
+    :valor-real="servicioActual.valor_real ?? 0"
+    :kms="servicioActual.kms ?? 0"
+    :valor-kms="servicioActual.valor_kms ?? 0"
+    :estado-destino="
+      etiquetas.estados?.[estadoDestinoValoresReales] ??
+      estadoDestinoValoresReales
+    "
+    :guardando="guardandoValoresReales"
+    @close="valoresRealesAbierto = false"
+    @guardar="guardarValoresReales"
   />
 
   <ServicioNumeroFacturaModal

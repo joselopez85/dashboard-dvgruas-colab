@@ -785,7 +785,7 @@ export function servicioAVariables(servicio = {}) {
     plataforma: servicio.plataforma ?? '',
     fecha_expediente: normalizarFechaHoraApi(servicio.fecha_expediente),
     fecha_finalizado: normalizarFechaHoraApi(servicio.fecha_finalizado),
-    nombre_cliente: servicio.nombre_cliente ?? servicio.cliente ?? '',
+    nombre_cliente: servicio.cliente ?? servicio.nombre_cliente ?? '',
     usuario_id: servicio.usuario_id ?? '',
     ref_recogida: servicio.ref_recogida ?? '',
     recogida_localidad: servicio.recogida_localidad ?? '',

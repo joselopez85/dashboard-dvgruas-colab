@@ -26,6 +26,7 @@ import {
   alert as swalAlert,
   confirm,
   toastError,
+  toastInfo,
   toastSuccess,
   toastWarning,
 } from '@/composables/useSwal';
@@ -942,10 +943,83 @@ async function registrarCreador(creado, idServicio) {
   }
 }
 
+const MAX_REINTENTOS_RESOLVER = 3;
+const ESPERA_REINTENTO_RESOLVER_MS = 4000;
+
+function esperarResolucion(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Ejecuta el worker Resolver para un único servicio en segundo plano.
+ * Reintenta hasta 3 veces si el lock está ocupado; al terminar actualiza la
+ * fila visible, lanza otro guiño y un toast informativo.
+ */
+async function resolverEnSegundoPlano(idServicio, promesasToastPrevios = []) {
+  if (!idServicio) return;
+
+  let respuesta = null;
+
+  for (let intento = 0; intento <= MAX_REINTENTOS_RESOLVER; intento += 1) {
+    try {
+      respuesta = await serviciosService.resolver(idServicio);
+      break;
+    } catch (error) {
+      const lockOcupado =
+        error?.status === 409 ||
+        error?.code === 'RESOLUCION_EN_CURSO' ||
+        error?.code === 'GEOGRAFIA_EN_CURSO';
+
+      if (!lockOcupado || intento >= MAX_REINTENTOS_RESOLVER) {
+        toastWarning(
+          'No se pudieron resolver las localidades',
+          error?.message || 'Puedes ejecutar Resolver más tarde desde Gestionar.',
+        );
+        return;
+      }
+
+      await esperarResolucion(ESPERA_REINTENTO_RESOLVER_MS);
+    }
+  }
+
+  if (!respuesta) return;
+
+  const servicio = respuesta?.servicio;
+
+  if (servicio && typeof servicio === 'object') {
+    const indice = filas.value.findIndex(
+      (fila) =>
+        String(claveServicio(fila)) === String(idServicio) ||
+        (servicio.id !== undefined &&
+          servicio.id !== null &&
+          String(fila.id) === String(servicio.id)),
+    );
+
+    if (indice >= 0) {
+      filas.value.splice(indice, 1, { ...filas.value[indice], ...servicio });
+    }
+  }
+
+  darGuiño(idServicio);
+
+  // SweetAlert2 solo muestra un toast a la vez: espera a que se cierren los
+  // avisos previos (creado/actualizado/duplicado) antes de mostrar el suyo.
+  if (Array.isArray(promesasToastPrevios) && promesasToastPrevios.length) {
+    await Promise.allSettled(promesasToastPrevios);
+  }
+
+  toastInfo(
+    'Servicio resuelto',
+    'Localidades y tipo de vehículo actualizados.',
+    { position: 'bottom-end' },
+  );
+}
+
 async function guardar(payload) {
   guardando.value = true;
   let guardado = false;
   let idGuardado = '';
+  const promesasToast = [];
 
   try {
     if (modoFormulario.value === 'editar') {
@@ -955,27 +1029,35 @@ async function guardar(payload) {
         idGuardado,
         payload,
       );
-      toastSuccess('Servicio actualizado', 'Los cambios se han guardado.');
+      promesasToast.push(
+        toastSuccess('Servicio actualizado', 'Los cambios se han guardado.'),
+      );
       if (actualizado?.coordinadores_copiados > 0) {
-        toastSuccess(
-          'Coordinadores copiados',
-          `${actualizado.coordinadores_copiados} copia(s) creada(s).`,
+        promesasToast.push(
+          toastSuccess(
+            'Coordinadores copiados',
+            `${actualizado.coordinadores_copiados} copia(s) creada(s).`,
+          ),
         );
       }
     } else {
       const creado = await serviciosService.crear(payload);
       idGuardado = creado?.id_servicio ?? creado?.id ?? '';
       await registrarCreador(creado, idGuardado);
-      toastSuccess(
-        modoFormulario.value === 'duplicar'
-          ? 'Servicio duplicado'
-          : 'Servicio creado',
-        'El expediente se ha dado de alta.',
+      promesasToast.push(
+        toastSuccess(
+          modoFormulario.value === 'duplicar'
+            ? 'Servicio duplicado'
+            : 'Servicio creado',
+          'El expediente se ha dado de alta.',
+        ),
       );
       if (creado?.coordinadores_copiados > 0) {
-        toastSuccess(
-          'Coordinadores copiados',
-          `${creado.coordinadores_copiados} copia(s) creada(s).`,
+        promesasToast.push(
+          toastSuccess(
+            'Coordinadores copiados',
+            `${creado.coordinadores_copiados} copia(s) creada(s).`,
+          ),
         );
       }
       pagina.value = 1;
@@ -993,6 +1075,7 @@ async function guardar(payload) {
     formRef.value?.cerrar();
     await cargar();
     darGuiño(idGuardado);
+    resolverEnSegundoPlano(idGuardado, promesasToast);
   }
 }
 

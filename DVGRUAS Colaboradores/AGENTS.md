@@ -254,7 +254,17 @@ Login real contra la tabla `usuarios`:
   `DateTimeInput.vue` (`datetime-local`, segundos exactos) y se envían como
   `yyyy-mm-dd HH:ii:ss`. Las notas viajan en `otros_parametros`
   (`notaPublica`, `observaciones`, `notaInterna`). Al editar, Expediente e
-  Id. interno quedan deshabilitados.
+  Id. interno quedan deshabilitados. El select **Cliente** se precarga con el
+  cliente canónico `servicios.cliente` (no con `nombre_cliente`); al guardar,
+  el backend resuelve el nombre contra `clientes` y rellena ambos campos.
+  «Copiar de origen» también prioriza `cliente` sobre `nombreCliente`.
+- **Resolver automático**: tras crear (Nuevo expediente), duplicar o editar un
+  servicio desde `ServicioFormModal`, se llama en segundo plano a
+  `POST /servicios/resolver-servicio` solo para ese id (tipo de vehículo y
+  puntos de recorrido/geocoding). Si el lock está ocupado reintenta hasta 3
+  veces cada 4 s; si falla avisa con toast. Al terminar actualiza la fila
+  visible con el servicio devuelto, hace otro guiño y muestra el toast
+  «Servicio resuelto». PLUS queda fuera.
 - **Campos retirados del formulario**: Estado, Cantidad, Tarifa y Valor. En el
   alta/duplicado salen de `config.servicios.nuevos` (`estadoDefecto`,
   `cantidadDefecto`, `tarifaDNFDefecto`, `valorServicioDefecto`); editar no los
@@ -359,6 +369,13 @@ Login real contra la tabla `usuarios`:
   `config.servicios.importes.ocultarIconosEdicionImportesYOtrosSiEsValidado`,
   un servicio validado oculta los iconos de Cantidad, Valor del servicio y Kms
   por ruta, además de Re-tarificar. Vuelven al usar **Retroceder validación**.
+- **Valores reales** (`config.servicios.importes.btnCambiarValoresReales`):
+  botón del detalle visible para `soloVisibleParaRolesUsuarios` (ADMIN) cuando
+  el estado está en `soloVisibleEnEstadosServicio` (SINCA) y el importe no está
+  validado. Abre `ServicioValoresRealesModal.vue` para editar `valor_real`
+  (> 0), `kms` (>= 0) y `valor_kms` (>= 0). Pide confirmación avisando de que el
+  servicio pasa a `estadoActualizar` (`CALCU`) y los valores ya no se podrán
+  cambiar de nuevo; guarda con `PATCH /servicios/:id` y el botón desaparece.
 - **Retroceder validación**: botón del detalle visible para los roles de
   `config.servicios.btnRetrocederImportesAceptados.soloVisibleParaRolesUsuarios`
   cuando el importe está validado. Pide doble confirmación, elimina

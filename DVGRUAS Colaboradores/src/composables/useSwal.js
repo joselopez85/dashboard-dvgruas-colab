@@ -45,12 +45,14 @@ async function fallbackToast(icon, title, text) {
 }
 
 /**
- * Muestra un toast no bloqueante en la esquina superior derecha.
+ * Muestra un toast no bloqueante (por defecto en la esquina superior derecha).
  * @param {'success'|'error'|'warning'|'info'|'question'} icon
  * @param {string} title
  * @param {string} [text]
+ * @param {{position?: string}} [options] Permite cambiar la posición
+ *   (p. ej. `bottom-end`).
  */
-export async function toast(icon, title, text = '') {
+export async function toast(icon, title, text = '', options = {}) {
   const Swal = await getSwal();
 
   if (!Swal) {
@@ -60,7 +62,7 @@ export async function toast(icon, title, text = '') {
 
   return Swal.fire({
     toast: true,
-    position: 'top-end',
+    position: options.position || 'top-end',
     icon,
     title,
     text,
@@ -71,10 +73,14 @@ export async function toast(icon, title, text = '') {
   });
 }
 
-export const toastSuccess = (title, text) => toast('success', title, text);
-export const toastError = (title, text) => toast('error', title, text);
-export const toastInfo = (title, text) => toast('info', title, text);
-export const toastWarning = (title, text) => toast('warning', title, text);
+export const toastSuccess = (title, text, options) =>
+  toast('success', title, text, options);
+export const toastError = (title, text, options) =>
+  toast('error', title, text, options);
+export const toastInfo = (title, text, options) =>
+  toast('info', title, text, options);
+export const toastWarning = (title, text, options) =>
+  toast('warning', title, text, options);
 
 /**
  * Diálogo de confirmación.
