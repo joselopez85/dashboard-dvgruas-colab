@@ -371,6 +371,11 @@ function importeColumna(fila) {
               class="text-end dv-columna-especial"
             >
               VR. REAL
+              <span
+                class="dv-badge-sin-iva"
+                title="El IVA se descuenta en el backend"
+                >Sin IVA</span
+              >
             </th>
             <th v-if="mostrarColumnaValorFijo" class="text-end">Valor fijo</th>
             <th v-if="mostrarColumnaKmsValor" class="text-end">Kms / valor</th>

@@ -1293,6 +1293,26 @@ body.dark-only .dv-servicios-check .checkbox label::before {
   vertical-align: middle;
 }
 
+/* Etiqueta de la cabecera VR. REAL: el importe ya viene sin IVA. */
+.dv-badge-sin-iva {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: rgba(24, 36, 81, 0.08);
+  color: #3b4a6b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+body.dark-only .dv-badge-sin-iva {
+  background-color: rgba(219, 227, 255, 0.16);
+  color: #dbe3ff;
+}
+
 /* Etiqueta de los servicios PLUS (importe manual, sin cálculo ni tarifa). */
 .dv-badge-plus {
   display: inline-block;

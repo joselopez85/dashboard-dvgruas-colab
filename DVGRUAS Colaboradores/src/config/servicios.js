@@ -287,30 +287,17 @@ export function revelaDetalleTarifa(rolUsuario, campo) {
 }
 
 /**
- * `true` si el campo cambiado debe disparar la tarificación automática.
- * Se compara la tarifa del propietario del servicio y el nombre del campo.
+ * `true` si la tarifa del propietario del servicio es FIJO.
+ *
+ * @param {Object} servicio
+ * @param {Object} [tarifasUsuarios] Mapa `usuario_id -> tarifa`.
  */
-export function autoTarificaCampo(
-  servicio,
-  campo,
-  tarifasUsuarios = {},
-) {
-  const configuracion =
-    appConfig.servicios?.autoEjecutarTarificacion ?? {};
+export function esTarifaFijo(servicio, tarifasUsuarios = {}) {
   const tarifa = normalizarClaveVista(
     tarifasUsuarios?.[servicio?.usuario_id],
   );
-  const tarifas = (configuracion.soloEnTarifas ?? []).map(
-    normalizarClaveVista,
-  );
 
-  if (!tarifa || !tarifas.includes(tarifa)) return false;
-
-  const buscado = normalizarClaveVista(campo);
-
-  return (configuracion.cambiosEn ?? []).some(
-    (item) => normalizarClaveVista(item) === buscado,
-  );
+  return tarifa === 'FIJO';
 }
 
 /** Nombre del usuario ejecutor en mayúsculas. */

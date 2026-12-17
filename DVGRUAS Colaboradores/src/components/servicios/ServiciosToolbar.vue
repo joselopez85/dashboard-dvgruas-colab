@@ -1,15 +1,15 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 const props = defineProps({
   seleccionados: { type: Number, default: 0 },
   permisos: { type: Object, required: true },
   loading: { type: Boolean, default: false },
-  busqueda: { type: String, default: '' },
+  busqueda: { type: String, default: "" },
   filtrosAplicados: { type: Boolean, default: false },
   puedeAceptarServicios: { type: Boolean, default: false },
   puedeAceptarMes: { type: Boolean, default: false },
-  mesSeleccionado: { type: String, default: '' },
+  mesSeleccionado: { type: String, default: "" },
   mostrarCopias: { type: Boolean, default: true },
   puedeCrearPlus: { type: Boolean, default: false },
   puedeResumenes: { type: Boolean, default: false },
@@ -18,19 +18,19 @@ const props = defineProps({
 });
 
 const emit = defineEmits([
-  'update:busqueda',
-  'update:mostrarCopias',
-  'nuevo',
-  'nuevo-plus',
-  'aceptar',
-  'aceptar-mes',
-  'anular',
-  'acciones',
-  'resumenes',
-  'facturar',
-  'filtros',
-  'refresh',
-  'exportar',
+  "update:busqueda",
+  "update:mostrarCopias",
+  "nuevo",
+  "nuevo-plus",
+  "aceptar",
+  "aceptar-mes",
+  "anular",
+  "acciones",
+  "resumenes",
+  "facturar",
+  "filtros",
+  "refresh",
+  "exportar",
 ]);
 
 const menuRef = ref(null);
@@ -41,9 +41,7 @@ const puedeAcciones = computed(
     (props.permisos.calcula || props.permisos.tarifica) &&
     !props.bloquearAcciones,
 );
-const sinSeleccion = computed(
-  () => props.loading || props.seleccionados === 0,
-);
+const sinSeleccion = computed(() => props.loading || props.seleccionados === 0);
 const hayGestion = computed(
   () =>
     props.puedeAceptarServicios ||
@@ -71,17 +69,17 @@ function onDocumentClick(event) {
 }
 
 function onDocumentKeydown(event) {
-  if (event.key === 'Escape') menuAbierto.value = false;
+  if (event.key === "Escape") menuAbierto.value = false;
 }
 
 onMounted(() => {
-  document.addEventListener('click', onDocumentClick);
-  document.addEventListener('keydown', onDocumentKeydown);
+  document.addEventListener("click", onDocumentClick);
+  document.addEventListener("keydown", onDocumentKeydown);
 });
 
 onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocumentClick);
-  document.removeEventListener('keydown', onDocumentKeydown);
+  document.removeEventListener("click", onDocumentClick);
+  document.removeEventListener("keydown", onDocumentKeydown);
 });
 </script>
 
@@ -126,7 +124,7 @@ onBeforeUnmount(() => {
       </div>
 
       <span v-if="seleccionados" class="dv-servicios-toolbar__count">
-        {{ seleccionados }} seleccionado{{ seleccionados === 1 ? '' : 's' }}
+        {{ seleccionados }} seleccionado{{ seleccionados === 1 ? "" : "s" }}
       </span>
     </div>
 
@@ -286,7 +284,7 @@ onBeforeUnmount(() => {
               @click="ejecutar('acciones')"
             >
               <i class="fa-solid fa-bolt me-2" aria-hidden="true"></i>
-              Calcular / tarificar
+              Resolver / Calcular / tarificar
             </button>
           </li>
 

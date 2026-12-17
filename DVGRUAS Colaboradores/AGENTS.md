@@ -355,12 +355,13 @@ Login real contra la tabla `usuarios`:
   currency (€, >= 0, 2 decimales) → `PATCH /servicios/:id/valor-servicio` con
   `{ valor_servicio }`. Botón **Validar importes** según
   `importes.rolesPuedenValidarImportes` y `importes.mostrarBotonSoloEnRoles`.
-- **Auto-tarificación** (`config.servicios.autoEjecutarTarificacion`): al
-  guardar un campo de `cambiosEn` (hoy `Cantidad`) y si la tarifa del propietario
-  está en `soloEnTarifas` (`FIJO`, `TOT`), se llama a
-  `POST /servicios/tarificar-servicio` con `forzar: true`. El modal se cierra al
-  terminar y se avisa del resultado. Las tarifas manuales (TOT) se reportan como
-  no tarificadas.
+- **Cálculo automático FIJO**: si la tarifa del propietario es `FIJO`, al
+  cambiar **Cantidad** se calcula `valor_servicio = cantidad × valor_fijo` y al
+  cambiar **Valor del servicio** se calcula
+  `cantidad = valor_servicio / valor_fijo`, ambos redondeados a 2 decimales y
+  guardados con `PATCH /servicios/:id`. Si `valor_fijo` no es válido (> 0) se
+  bloquea con aviso. No cambia el estado ni ejecuta el tarificador. Cantidad
+  admite decimales (> 0, máximo 2). Otras tarifas solo guardan el campo editado.
 - **Re-tarificar**: botón en el detalle, visible con `tarifica_servicios`.
   Se oculta si el estado del servicio está en
   `config.servicios.importes.ocultarBotonRetarificarEstadoServicio` (hoy

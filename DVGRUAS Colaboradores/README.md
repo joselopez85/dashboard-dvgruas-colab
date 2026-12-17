@@ -446,10 +446,12 @@ cargado desde los assets de la plantilla.
   importe está validado. Doble confirmación, elimina
   `otros_parametros.validacion`, vuelve a `regresarEstado` (`CONFR`) y mantiene
   abierto el detalle para editar los importes.
-- **Auto-tarificación**: si al guardar un campo de `cambiosEn` (hoy Cantidad) la
-  tarifa del propietario está en `soloEnTarifas`, se ejecuta
-  `/servicios/tarificar-servicio` con `forzar`. El modal se cierra y se avisa;
-  TOT/manual se reporta como no tarificada.
+- **Cálculo automático FIJO**: con tarifa de propietario `FIJO`, cambiar
+  Cantidad recalcula `valor_servicio = cantidad × valor_fijo` y cambiar Valor
+  del servicio recalcula `cantidad = valor_servicio / valor_fijo` (2 decimales,
+  ambos campos vía `PATCH /servicios/:id`). Si no hay `valor_fijo` válido se
+  bloquea con aviso. No cambia el estado ni ejecuta el tarificador. Cantidad
+  admite decimales (> 0, máximo 2). El resto de tarifas no recalcula.
 - **Errores del formulario**: las validaciones se muestran con SweetAlert, sin
   franjas dentro del modal. El backend ya no devuelve `409` por duplicados de
   expediente o id. interno.

@@ -22,10 +22,10 @@ import {
 import { config } from "../../../config";
 import {
   ahoraDatetimeApi,
-  autoTarificaCampo,
   comentariosDeServicio,
   esServicioFacturable,
   esServicioPlus,
+  esTarifaFijo,
   formatoImporte,
   formatearFechaApi,
   importeValidado,
@@ -255,10 +255,11 @@ const puedeEditarCantidad = computed(
     !esPlus.value &&
     !edicionBloqueadaPorValidacion.value,
 );
-const autoTarificaCantidad = computed(
+/** `true` si el propietario tiene tarifa FIJO (cálculo cantidad ↔ valor). */
+const esFijoPropietario = computed(
   () =>
     !esPlus.value &&
-    autoTarificaCampo(servicioActual.value, "Cantidad", props.tarifasUsuarios),
+    esTarifaFijo(servicioActual.value, props.tarifasUsuarios),
 );
 const puedeEditarValorServicio = computed(
   () =>
@@ -881,57 +882,56 @@ async function recargarDetalle() {
   }
 }
 
-/**
- * Ejecuta la tarificación automática si la config y la tarifa del propietario
- * lo permiten. Devuelve `resultado` o `null` si no aplica.
- */
-async function ejecutarTarificacionAutomatica(id, campo) {
-  if (esPlus.value) return null;
-
-  if (!autoTarificaCampo(servicioActual.value, campo, props.tarifasUsuarios)) {
-    return null;
-  }
-
-  const respuesta = await serviciosService.tarificar(id, {
-    forzar: true,
-  });
-
-  if (respuesta?.servicio) {
-    servicioActual.value = {
-      ...servicioActual.value,
-      ...respuesta.servicio,
-    };
-  } else {
-    await recargarDetalle();
-  }
-
-  return respuesta?.resultado ?? {};
+/** Redondea a 2 decimales. */
+function redondear2(valor) {
+  return Math.round((Number(valor) || 0) * 100) / 100;
 }
 
-/** Aviso tras la tarificación automática. */
-function avisarTarificacion(resultado, titulo) {
-  const tarificados = Number(resultado?.tarificados ?? 0);
+/**
+ * Valor fijo del servicio para el cálculo con tarifa FIJO.
+ * Devuelve `null` si no es válido (> 0).
+ */
+function valorFijoValido() {
+  const valorFijo = Number(servicioActual.value.valor_fijo);
 
-  if (tarificados > 0) {
-    toastSuccess(titulo, "El servicio se ha tarificado automáticamente.");
-    return;
-  }
+  return Number.isFinite(valorFijo) && valorFijo > 0 ? valorFijo : null;
+}
 
-  toastWarning(
-    titulo,
-    "La tarifa se gestiona manualmente; no se ha tarificado automáticamente.",
+async function avisarSinValorFijo(id, abrirModal) {
+  await swalAlert(
+    "warning",
+    "Sin valor fijo",
+    "El servicio no tiene un valor fijo válido (> 0); no se puede calcular automáticamente.",
   );
+  abrirModal.value = false;
 }
 
 async function guardarCantidad(cantidad) {
   if (guardandoCantidad.value) return;
 
-  guardandoCantidad.value = true;
   const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+  const cambios = { cantidad };
+
+  if (esFijoPropietario.value) {
+    const valorFijo = valorFijoValido();
+
+    if (valorFijo === null) {
+      await avisarSinValorFijo(id, cantidadAbierta);
+      return;
+    }
+
+    cambios.valor_servicio = redondear2(cantidad * valorFijo);
+  }
+
+  guardandoCantidad.value = true;
 
   try {
-    const actualizado = await serviciosService.actualizar(id, { cantidad });
-    servicioActual.value = { ...servicioActual.value, ...actualizado };
+    const actualizado = await serviciosService.actualizar(id, cambios);
+    servicioActual.value = {
+      ...servicioActual.value,
+      ...cambios,
+      ...(actualizado && typeof actualizado === "object" ? actualizado : {}),
+    };
   } catch (error) {
     await swalAlert(
       "error",
@@ -942,24 +942,20 @@ async function guardarCantidad(cantidad) {
     return;
   }
 
-  try {
-    const resultado = await ejecutarTarificacionAutomatica(id, "Cantidad");
+  cantidadAbierta.value = false;
 
-    if (resultado) {
-      avisarTarificacion(resultado, "Cantidad actualizada");
-    } else {
-      toastSuccess("Cantidad actualizada", "Recuerda volver a tarificar.");
-    }
-  } catch (error) {
-    toastWarning(
+  if (esFijoPropietario.value) {
+    toastSuccess(
       "Cantidad actualizada",
-      error?.message
-        ? `No se pudo tarificar automáticamente: ${error.message}`
-        : "No se pudo tarificar automáticamente. Usa Acciones para reintentar.",
+      "Se ha recalculado el valor del servicio (cantidad × valor fijo).",
+    );
+  } else {
+    toastSuccess(
+      "Cantidad actualizada",
+      "Recuerda tarificar si necesitas recalcular el valor del servicio.",
     );
   }
 
-  cantidadAbierta.value = false;
   emit("actualizado", id, true);
   guardandoCantidad.value = false;
 }
@@ -967,20 +963,51 @@ async function guardarCantidad(cantidad) {
 async function guardarValorServicio(valorServicio) {
   if (guardandoValor.value) return;
 
-  guardandoValor.value = true;
   const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+  const esFijo = esFijoPropietario.value;
+  let valorFijo = null;
+
+  if (esFijo) {
+    valorFijo = valorFijoValido();
+
+    if (valorFijo === null) {
+      await avisarSinValorFijo(id, valorAbierto);
+      return;
+    }
+  }
+
+  guardandoValor.value = true;
 
   try {
-    const respuesta = await serviciosService.cambiarValorServicio(
-      id,
-      valorServicio,
-    );
+    if (esFijo) {
+      const cambios = {
+        valor_servicio: valorServicio,
+        cantidad: redondear2(valorServicio / valorFijo),
+      };
+      const actualizado = await serviciosService.actualizar(id, cambios);
 
-    if (respuesta?.servicio) {
       servicioActual.value = {
         ...servicioActual.value,
-        ...respuesta.servicio,
+        ...cambios,
+        ...(actualizado && typeof actualizado === "object" ? actualizado : {}),
       };
+    } else {
+      const respuesta = await serviciosService.cambiarValorServicio(
+        id,
+        valorServicio,
+      );
+
+      if (respuesta?.servicio) {
+        servicioActual.value = {
+          ...servicioActual.value,
+          ...respuesta.servicio,
+        };
+      } else {
+        servicioActual.value = {
+          ...servicioActual.value,
+          valor_servicio: valorServicio,
+        };
+      }
     }
   } catch (error) {
     await swalAlert(
@@ -992,30 +1019,20 @@ async function guardarValorServicio(valorServicio) {
     return;
   }
 
-  try {
-    const resultado = await ejecutarTarificacionAutomatica(
-      id,
-      "Valor del servicio (a pagar)",
-    );
+  valorAbierto.value = false;
 
-    if (resultado) {
-      avisarTarificacion(resultado, "Valor actualizado");
-    } else {
-      toastSuccess(
-        "Valor actualizado",
-        "El valor del servicio se ha guardado.",
-      );
-    }
-  } catch (error) {
-    toastWarning(
+  if (esFijo) {
+    toastSuccess(
       "Valor actualizado",
-      error?.message
-        ? `No se pudo tarificar automáticamente: ${error.message}`
-        : "No se pudo tarificar automáticamente. Usa Acciones para reintentar.",
+      "Se ha recalculado la cantidad (valor ÷ valor fijo).",
+    );
+  } else {
+    toastSuccess(
+      "Valor actualizado",
+      "El valor del servicio se ha guardado.",
     );
   }
 
-  valorAbierto.value = false;
   emit("actualizado", id, true);
   guardandoValor.value = false;
 }
@@ -1764,7 +1781,7 @@ async function guardarRecorrido({ recorrido, tarificar }) {
     v-if="cantidadAbierta"
     :cantidad="servicioActual.cantidad"
     :guardando="guardandoCantidad"
-    :auto-tarifica="autoTarificaCantidad"
+    :calcula-fijo="esFijoPropietario"
     @close="cantidadAbierta = false"
     @guardar="guardarCantidad"
   />

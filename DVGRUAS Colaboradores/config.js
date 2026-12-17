@@ -7,9 +7,13 @@ export const config = {
       job: "extractor:racc-flota",
       codigo: "RACC-FLOTA",
     },
-    { nombre: "RACE AT", job: "extractor:race-ias25", codigo: "RACE-IAS" },
     {
-      nombre: "RACE B-17 B-18",
+      nombre: "RACE AT, B-17 B-18",
+      job: "extractor:race-ias25",
+      codigo: "RACE-IAS",
+    },
+    {
+      nombre: "RACE 25",
       job: "extractor:race-ias",
       codigo: "RACE-IAS-25",
     },
@@ -391,17 +395,6 @@ export const config = {
       // transparentes). Permite un color distinto en modo oscuro.
       filaParColor: "#ededed",
       filaParColorOscuro: "#29304D",
-    },
-
-    // Ejecuta automáticamente la 'Tarificación' de un servicio (API '/api/servicios/tarificar-servicio')
-    // Se dispara al cambiar alguna de las tarifas del listado 'cambiosEn' (en el 'Modal Detalle)'
-    // Afecta sólo al servicio modificado (no es una tarificación global).
-    autoEjecutarTarificacion: {
-      // Listado de tarifas asociadas al usuario (propietario) del servicio (incluídos servicios de coordinadores) y no del usuario autenticado.
-      // Si la tarifa está en el listado ejecuta 'Tarificación' del servicio (→ actalización del valor del servicio en DB)
-      soloEnTarifas: ["FIJO", "TOT"],
-      // Lista de tarifas que disparan el auto-tarificador cuando se hace clic en el botón 'Cambiar'
-      cambiosEn: ["Cantidad"],
     },
 
     // Configuración del servicio especial 'PLUS' (modal ServicioPlusModal)

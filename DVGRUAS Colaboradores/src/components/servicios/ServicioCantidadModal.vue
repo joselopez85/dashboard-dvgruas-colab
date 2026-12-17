@@ -7,7 +7,7 @@ import { alert as swalAlert } from '@/composables/useSwal';
 const props = defineProps({
   cantidad: { type: [Number, String], default: 1 },
   guardando: { type: Boolean, default: false },
-  autoTarifica: { type: Boolean, default: false },
+  calculaFijo: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['close', 'guardar']);
@@ -24,16 +24,20 @@ function cerrar() {
 async function guardar() {
   const cantidad = Number(valor.value);
 
-  if (!Number.isInteger(cantidad) || cantidad < 1) {
+  if (
+    !Number.isFinite(cantidad) ||
+    cantidad <= 0 ||
+    Math.abs(cantidad * 100 - Math.round(cantidad * 100)) > 1e-9
+  ) {
     await swalAlert(
       'warning',
       'Cantidad no válida',
-      'La cantidad debe ser un número entero mayor que 0.',
+      'La cantidad debe ser un número mayor que 0, con hasta 2 decimales.',
     );
     return;
   }
 
-  emit('guardar', cantidad);
+  emit('guardar', Math.round(cantidad * 100) / 100);
 }
 </script>
 
@@ -53,14 +57,14 @@ async function guardar() {
         v-model.number="valor"
         class="form-control"
         type="number"
-        min="1"
-        step="1"
+        min="0.01"
+        step="0.01"
         :disabled="guardando"
       />
       <small class="form-text text-muted">
         {{
-          autoTarifica
-            ? "Al guardar, el servicio se tarificará automáticamente."
+          calculaFijo
+            ? "Al guardar, se recalculará el valor del servicio: cantidad × valor fijo."
             : "Para recalcular el valor del servicio deberás ejecutar de nuevo la tarificación."
         }}
       </small>
