@@ -9,6 +9,7 @@ import ServicioValorModal from "@/components/servicios/ServicioValorModal.vue";
 import ServicioKmsModal from "@/components/servicios/ServicioKmsModal.vue";
 import ServicioNumeroFacturaModal from "@/components/servicios/ServicioNumeroFacturaModal.vue";
 import ServicioRecorridoModal from "@/components/servicios/ServicioRecorridoModal.vue";
+import ServicioResultadoModal from "@/components/servicios/ServicioResultadoModal.vue";
 import ServicioValoresRealesModal from "@/components/servicios/ServicioValoresRealesModal.vue";
 import { useAuth } from "@/stores/auth";
 import { useModalClose } from "@/composables/useModalClose";
@@ -45,6 +46,7 @@ const props = defineProps({
   servicio: { type: Object, required: true },
   permisos: { type: Object, required: true },
   etiquetas: { type: Object, required: true },
+  resultados: { type: Array, default: () => [] },
   requiereValidacionImporte: { type: Boolean, default: false },
   nombresUsuarios: { type: Object, default: () => ({}) },
   rolesUsuarios: { type: Object, default: () => ({}) },
@@ -78,6 +80,8 @@ const valoresRealesAbierto = ref(false);
 const guardandoValoresReales = ref(false);
 const recorridoAbierto = ref(false);
 const guardandoRecorrido = ref(false);
+const resultadoAbierto = ref(false);
+const guardandoResultado = ref(false);
 const origenRemotoAbierto = ref(false);
 let desmontado = false;
 
@@ -116,6 +120,18 @@ const notas = computed(() => notasDeServicio(servicioActual.value));
 const esPlus = computed(() => esServicioPlus(servicioActual.value));
 
 const validado = computed(() => importeValidado(servicioActual.value));
+
+/** `true` si el servicio tiene `otros_parametros.aceptacion`. */
+function servicioAceptado(servicio) {
+  const aceptacion = servicio?.otros_parametros?.aceptacion;
+
+  if (aceptacion === true || aceptacion === "true") return true;
+  if (!aceptacion || typeof aceptacion !== "object") return false;
+
+  return Object.keys(aceptacion).length > 0;
+}
+
+const aceptado = computed(() => servicioAceptado(servicioActual.value));
 const facturado = computed(() => servicioFacturado(servicioActual.value));
 const numeroFactura = computed(() =>
   numeroFacturaDeServicio(servicioActual.value),
@@ -220,6 +236,53 @@ function estadoEnLista(estados = []) {
     .map((estado) => String(estado).toUpperCase().trim())
     .includes(estadoActual.value);
 }
+
+/** Reglas para cambiar el resultado desde el detalle (`config.servicios.edicion`). */
+const reglasEdicion = computed(() => config.servicios?.edicion ?? {});
+
+const puedeEditarResultado = computed(() => {
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
+  const rol = normalizar(user.value?.role);
+  const roles = (
+    reglasEdicion.value.rolesPuedeCambiarResultadoEnDetalle ?? []
+  ).map(normalizar);
+
+  if (roles.length > 0 && !roles.includes(rol)) return false;
+  if (props.permisos.crud !== true && rol !== "ADMIN") return false;
+  if (esPlus.value) return false;
+
+  if (
+    reglasEdicion.value.bloquearCambioResultadoSiValidado === true &&
+    validado.value
+  ) {
+    return false;
+  }
+
+  if (
+    reglasEdicion.value.bloquearCambioResultadoSiAceptado === true &&
+    aceptado.value
+  ) {
+    return false;
+  }
+
+  if (estadoEnLista(reglasEdicion.value.estadosBloqueanCambioResultado)) {
+    return false;
+  }
+
+  return true;
+});
+
+/** El job Resolver exige `calcula_servicios` (ADMIN entra siempre). */
+const puedeResolverResultado = computed(() => {
+  const rol = String(user.value?.role ?? "")
+    .toUpperCase()
+    .trim();
+
+  return props.permisos.calcula === true || rol === "ADMIN";
+});
 const importeVisible = computed(
   () => !props.requiereValidacionImporte || validado.value,
 );
@@ -403,6 +466,7 @@ const grupos = computed(() => {
             servicio.tipo_servicio,
             "-UND-",
           ),
+          accion: "resultado",
         },
         {
           label: "Fecha ejecución",
@@ -1422,13 +1486,132 @@ async function guardarRecorrido({ recorrido, tarificar }) {
     guardandoRecorrido.value = false;
   }
 }
+
+const MAX_REINTENTOS_RESOLVER = 3;
+const ESPERA_REINTENTO_RESOLVER_MS = 4000;
+
+function esperarResolucion(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Cambia el resultado (`tipo_servicio`) y, si se marca, ejecuta después el
+ * job Resolver (`POST /servicios/resolver-servicio`) con reintentos si el
+ * lock está ocupado. Pide confirmación previa.
+ */
+async function guardarResultado({ tipo_servicio, resolver }) {
+  if (guardandoResultado.value) return;
+
+  const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+  const resultadoAnterior = etiqueta(
+    props.etiquetas?.resultados,
+    servicioActual.value.tipo_servicio,
+    "-UND-",
+  );
+  const resultadoNuevo = etiqueta(
+    props.etiquetas?.resultados,
+    tipo_servicio,
+    tipo_servicio,
+  );
+  const avisoResolver = resolver
+    ? " Después se ejecutará el job <strong>Resolver</strong>."
+    : "";
+  const confirmado = await confirm({
+    icon: "warning",
+    title: "¿Cambiar el resultado?",
+    html: `El resultado pasará de <strong>${resultadoAnterior}</strong> a <strong>${resultadoNuevo}</strong>.${avisoResolver}`,
+    confirmText: "Sí, cambiar",
+    cancelText: "Cancelar",
+    danger: true,
+  });
+
+  if (!confirmado) return;
+
+  guardandoResultado.value = true;
+
+  try {
+    const actualizado = await serviciosService.actualizar(id, { tipo_servicio });
+    const datos =
+      actualizado && typeof actualizado === "object" ? actualizado : {};
+    servicioActual.value = {
+      ...servicioActual.value,
+      tipo_servicio,
+      ...datos,
+    };
+    resultadoAbierto.value = false;
+  } catch (error) {
+    await swalAlert(
+      "error",
+      "No se pudo cambiar el resultado",
+      error?.message || "Inténtalo de nuevo.",
+    );
+    guardandoResultado.value = false;
+    return;
+  }
+
+  let resuelto = false;
+
+  if (resolver) {
+    let respuesta = null;
+    let ultimoError = null;
+
+    for (let intento = 0; intento <= MAX_REINTENTOS_RESOLVER; intento += 1) {
+      try {
+        respuesta = await serviciosService.resolver(id);
+        ultimoError = null;
+        break;
+      } catch (error) {
+        ultimoError = error;
+        const lockOcupado =
+          error?.status === 409 ||
+          error?.code === "RESOLUCION_EN_CURSO" ||
+          error?.code === "GEOGRAFIA_EN_CURSO";
+
+        if (!lockOcupado || intento >= MAX_REINTENTOS_RESOLVER) break;
+
+        await esperarResolucion(ESPERA_REINTENTO_RESOLVER_MS);
+      }
+    }
+
+    if (respuesta) {
+      resuelto = true;
+
+      if (respuesta.servicio && typeof respuesta.servicio === "object") {
+        servicioActual.value = {
+          ...servicioActual.value,
+          ...respuesta.servicio,
+        };
+      }
+    } else {
+      await swalAlert(
+        "warning",
+        "Resultado actualizado, pero no se pudo ejecutar Resolver",
+        ultimoError?.message ||
+          "Puedes ejecutar Resolver más tarde desde Acciones.",
+      );
+    }
+  }
+
+  await nextTick();
+
+  if (!resolver) {
+    toastSuccess("Resultado actualizado", "El resultado se ha guardado.");
+  } else if (resuelto) {
+    toastSuccess(
+      "Resultado actualizado y resuelto",
+      "Se han resuelto el tipo de vehículo y los puntos de recorrido.",
+    );
+  }
+
+  emit("actualizado", id, true);
+  guardandoResultado.value = false;
+}
 </script>
 
 <template>
   <ModalShell
     ref="shell"
     title="Detalle del servicio"
-    :subtitle="servicioActual.expediente || servicioActual.id_servicio"
     size="xl"
     :busy="
       aceptando ||
@@ -1436,10 +1619,23 @@ async function guardarRecorrido({ recorrido, tarificar }) {
       retarificando ||
       guardandoFactura ||
       guardandoValoresReales ||
-      guardandoRecorrido
+      guardandoRecorrido ||
+      guardandoResultado
     "
     @close="emit('close')"
   >
+    <template #subtitle>
+      {{ servicioActual.expediente || servicioActual.id_servicio }}
+      <strong
+        v-if="
+          servicioActual.id !== undefined &&
+          servicioActual.id !== null &&
+          servicioActual.id !== ''
+        "
+        >({{ servicioActual.id }})</strong
+      >
+    </template>
+
     <div class="dv-detalle">
       <div v-if="validado" class="dv-detalle__validado" role="status">
         <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
@@ -1491,6 +1687,18 @@ async function guardarRecorrido({ recorrido, tarificar }) {
                 title="Cambiar recorrido"
                 aria-label="Cambiar recorrido"
                 @click="recorridoAbierto = true"
+              >
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+              </button>
+              <button
+                v-if="
+                  campo.accion === 'resultado' && puedeEditarResultado
+                "
+                class="btn btn-link btn-sm p-0"
+                type="button"
+                title="Cambiar resultado"
+                aria-label="Cambiar resultado"
+                @click="resultadoAbierto = true"
               >
                 <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
               </button>
@@ -1792,6 +2000,16 @@ async function guardarRecorrido({ recorrido, tarificar }) {
     :guardando="guardandoRecorrido"
     @close="recorridoAbierto = false"
     @guardar="guardarRecorrido"
+  />
+
+  <ServicioResultadoModal
+    v-if="resultadoAbierto"
+    :resultado-actual="servicioActual.tipo_servicio ?? ''"
+    :resultados="resultados"
+    :guardando="guardandoResultado"
+    :puede-resolver="puedeResolverResultado"
+    @close="resultadoAbierto = false"
+    @guardar="guardarResultado"
   />
 
   <ServicioValoresRealesModal

@@ -136,6 +136,7 @@ export const config = {
   servicios: {
     nuevos: {
       // Listado de resultados que no se mostrarán en el select 'Resultado' del modal 'ServicioDetalleModal' (modal de servicio)
+      // También exluye estos resultados del modal 'DetalleServicioModal' en la edición del campo 'Resultado'
       excluirResultados: [
         "AJU",
         "CUS",
@@ -170,6 +171,14 @@ export const config = {
       estadosExcluidos: ["ANUL", "ACEPT", "FACTU", "INFO", "N-A"],
       // Listado de estados del servicio (tabla 'servicios') que permiten la edición de los servicios. Si el servicio está en alguno de estos estados, se podrá editar.
       estadosEditanServicios: ["CONFR", "CALCU", "CALCFIJO", "SINCA", "INFO"],
+      // Sólo los roles del los usuarios autenticados que encajen en esta lista podrán cambiar el resultado de un servicio desde el moda 'DetalleServicioModal'
+      rolesPuedeCambiarResultadoEnDetalle: ["ADMIN"],
+      // Si true, bloquea el cambio de resultado desde el detalle cuando el servicio tiene validación de importes (otros_parametros.validacion).
+      bloquearCambioResultadoSiValidado: true,
+      // Si true, bloquea el cambio de resultado desde el detalle cuando el servicio tiene aceptación (otros_parametros.aceptacion).
+      bloquearCambioResultadoSiAceptado: true,
+      // Listado de estados del servicio (tb:servicios.estado_servicio) que bloquean el cambio de resultado desde el detalle.
+      estadosBloqueanCambioResultado: ["FACTU", "ANUL", "N-A"],
     },
 
     // Botón que reemplaza el botón 'Editar'. Al pulsarlo regresa un servicio al estado establecido en este objeto.

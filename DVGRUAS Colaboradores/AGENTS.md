@@ -274,6 +274,13 @@ Login real contra la tabla `usuarios`:
   envía para conservar los valores actuales.
 - Al crear, se guarda `otros_parametros.usuario_creador` con
   `{ id_usuario, nombre }` mediante un PATCH posterior al alta.
+- **Aviso de duplicados al crear**: solo en modo `crear` (Nuevo expediente),
+  antes de `POST /servicios` se llama a `GET /servicios/duplicados` con
+  `expediente` e `id_interno` (coincidencia exacta global, cualquier estado y
+  copias incluidas). Si hay filas, SweetAlert de confirmación muestra qué
+  coincide (expediente, id. interno o ambos) y hasta 3 servicios existentes con
+  su estado; Cancelar mantiene el formulario abierto y «Sí, continuar» crea el
+  servicio. Si la comprobación falla se avisa con toast y se permite el alta.
 - **Columnas nuevas**: Cantidad (`servicios.cantidad`), Valor fijo y Kms /
   valor (importe de kms con los kms en una segunda línea) desde `valor_fijo` y
   `otros_parametros.kms_operario_info`. Tabla ordenada por `id DESC`.
@@ -382,6 +389,19 @@ Login real contra la tabla `usuarios`:
   checkbox «¿Tarificar servicio después de cambiar recorrido?»), confirma con
   SweetAlert y hace `PATCH /servicios/:id` con `{ recorrido }`; si se marca,
   ejecuta después `POST /servicios/tarificar-servicio` con `forzar=true`.
+- **Resultado** (`config.servicios.edicion`): icono de edición en el campo
+  **Resultado** de «Identificación» para los roles de
+  `rolesPuedeCambiarResultadoEnDetalle` con `crud_servicios` (ADMIN entra
+  siempre), salvo PLUS. Se oculta si el servicio está validado o aceptado
+  (según `bloquearCambioResultadoSiValidado` /
+  `bloquearCambioResultadoSiAceptado`) o en un estado de
+  `estadosBloqueanCambioResultado`. `ServicioResultadoModal.vue` muestra el
+  select de `tb:resultados` sin `nuevos.excluirResultados` (conserva el valor
+  actual aunque esté excluido) y un switch para ejecutar el job Resolver, que
+  solo aparece si el usuario tiene `calcula_servicios` (ADMIN siempre). Al
+  guardar confirma con SweetAlert, hace `PATCH /servicios/:id` con
+  `{ tipo_servicio }` y, si se marca, ejecuta `POST
+  /servicios/resolver-servicio` con reintentos 3×4 s si el lock está ocupado.
 - **Valores reales** (`config.servicios.importes.btnCambiarValoresReales`):
   botón del detalle visible para `soloVisibleParaRolesUsuarios` (ADMIN) cuando
   el estado está en `soloVisibleEnEstadosServicio` (SINCA) y el importe no está

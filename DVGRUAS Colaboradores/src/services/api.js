@@ -315,6 +315,17 @@ export const serviciosService = {
   },
 
   /**
+   * GET /servicios/duplicados
+   * Busca servicios existentes por expediente o id. interno (cualquier estado).
+   * @param {{ expediente?: string, id_interno?: string }} filtros
+   */
+  duplicados({ expediente = '', id_interno = '' } = {}) {
+    const params = new URLSearchParams();
+    appendQuery(params, { expediente, id_interno });
+    return apiRequest(`/servicios/duplicados?${params}`);
+  },
+
+  /**
    * GET /servicios/resumen
    * Totales por rango de `fecha_finalizado` y, opcionalmente, por usuario.
    * @param {{ desde: string, hasta: string, usuario?: string }} filtros

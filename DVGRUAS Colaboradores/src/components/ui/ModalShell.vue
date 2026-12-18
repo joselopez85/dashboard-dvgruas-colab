@@ -101,7 +101,9 @@ onBeforeUnmount(() => {
             <div class="modal-header">
               <div>
                 <h3 class="modal-title fs-5 mb-0">{{ title }}</h3>
-                <small v-if="subtitle" class="text-muted">{{ subtitle }}</small>
+                <small v-if="$slots.subtitle || subtitle" class="text-muted">
+                  <slot name="subtitle">{{ subtitle }}</slot>
+                </small>
               </div>
               <div class="d-flex align-items-center gap-2 ms-auto">
                 <slot name="header-actions" />

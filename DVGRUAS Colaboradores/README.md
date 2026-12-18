@@ -329,6 +329,11 @@ cargado desde los assets de la plantilla.
   guarda `otros_parametros.usuario_creador` con id y nombre del usuario.
 - **Duplicar**: botón por fila. Abre el mismo formulario con los datos del
   servicio, añade `-001` a Expediente e Id. interno y guarda con `POST`.
+- **Aviso de duplicados**: al crear desde «Nuevo expediente» se consulta
+  `GET /servicios/duplicados` por expediente e id. interno (global, cualquier
+  estado, copias incluidas). Si existe alguno, un SweetAlert indica qué coincide
+  y muestra hasta 3 servicios con su estado; se puede cancelar o continuar el
+  alta. Si falla la consulta se avisa y se permite crear.
 - **Resolver automático**: tras crear (Nuevo expediente), duplicar o editar un
   servicio, se llama en segundo plano a `POST /servicios/resolver-servicio` solo
   para ese id (geocoding de localidades y tipo de vehículo). Reintenta hasta 3
@@ -437,6 +442,15 @@ cargado desde los assets de la plantilla.
   y estado. El modal permite elegir otro recorrido y marcar «¿Tarificar servicio
   después de cambiar recorrido?»; confirma con SweetAlert, hace
   `PATCH /servicios/:id` y, si está marcado, tarifica con `forzar=true`.
+- **Resultado** (`config.servicios.edicion`): enlace de edición en
+  «Identificación» para los roles de `rolesPuedeCambiarResultadoEnDetalle` con
+  `crud_servicios` (ADMIN siempre), oculto para PLUS, servicios validados o
+  aceptados (configurable) y estados de `estadosBloqueanCambioResultado`. El
+  modal excluye `nuevos.excluirResultados` (mantiene el actual si está
+  excluido) y ofrece un switch para ejecutar el job Resolver, visible solo con
+  `calcula_servicios`. Confirma, hace `PATCH /servicios/:id` con
+  `{ tipo_servicio }` y, si se marca, llama a `POST
+  /servicios/resolver-servicio` con reintentos 3×4 s.
 - **Valores reales** (`importes.btnCambiarValoresReales`): botón del detalle
   para ADMIN en estado SINCA sin importe validado. Edita `valor_real` (> 0),
   `kms` (>= 0) y `valor_kms` (>= 0) con confirmación; pasa el servicio a

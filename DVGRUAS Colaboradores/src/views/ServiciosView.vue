@@ -1015,6 +1015,110 @@ async function resolverEnSegundoPlano(idServicio, promesasToastPrevios = []) {
   );
 }
 
+function escaparHtml(texto) {
+  return String(texto ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function normalizarComparacion(texto) {
+  return String(texto ?? '').trim().toLowerCase();
+}
+
+/**
+ * Antes de crear un servicio desde «Nuevo expediente», comprueba si ya existe
+ * alguno con el mismo expediente o id. interno y pide confirmación.
+ * Si la comprobación falla, avisa pero permite continuar con el alta.
+ */
+async function confirmarSiDuplicado(payload) {
+  const expediente = String(payload?.expediente ?? '').trim();
+  const idInterno = String(payload?.id_interno ?? '').trim();
+
+  if (!expediente && !idInterno) return true;
+
+  let items = [];
+
+  try {
+    const respuesta = await serviciosService.duplicados({
+      expediente,
+      id_interno: idInterno,
+    });
+    items = Array.isArray(respuesta?.items)
+      ? respuesta.items
+      : Array.isArray(respuesta)
+        ? respuesta
+        : [];
+  } catch (error) {
+    toastWarning(
+      'No se pudo comprobar si el expediente ya existe',
+      error?.message || 'Se continuará con el alta.',
+    );
+    return true;
+  }
+
+  if (items.length === 0) return true;
+
+  const coincideExpediente =
+    Boolean(expediente) &&
+    items.some(
+      (item) =>
+        item?.coincide_expediente === true ||
+        normalizarComparacion(item?.expediente) ===
+          normalizarComparacion(expediente),
+    );
+  const coincideIdInterno =
+    Boolean(idInterno) &&
+    items.some(
+      (item) =>
+        item?.coincide_id_interno === true ||
+        normalizarComparacion(item?.id_interno) ===
+          normalizarComparacion(idInterno),
+    );
+  const coincidencias = [];
+
+  if (coincideExpediente) {
+    coincidencias.push(
+      `el <strong>expediente ${escaparHtml(expediente)}</strong>`,
+    );
+  }
+  if (coincideIdInterno) {
+    coincidencias.push(
+      `el <strong>id. interno ${escaparHtml(idInterno)}</strong>`,
+    );
+  }
+
+  const visibles = items
+    .slice(0, 3)
+    .map((item) => {
+      const referencia = item?.id_servicio ?? item?.id ?? '-';
+      const fecha = String(item?.fecha_expediente ?? '').slice(0, 10) || '-';
+
+      return `<li><strong>${escaparHtml(item?.expediente || '-')}</strong> / ${escaparHtml(item?.id_interno || '-')} · Servicio ${escaparHtml(referencia)} · ${escaparHtml(item?.cliente || '-')} · Estado <strong>${escaparHtml(item?.estado_servicio || '-')}</strong> · ${escaparHtml(fecha)}</li>`;
+    })
+    .join('');
+  const restantes =
+    items.length > 3
+      ? `<p class="mb-2">… y ${items.length - 3} servicio${items.length - 3 === 1 ? '' : 's'} más.</p>`
+      : '';
+  const html = `<div class="text-start">
+    <p>Ya existe${items.length === 1 ? ' un servicio' : ` ${items.length} servicios`} con ${coincidencias.join(' y ')}.</p>
+    <ul class="mb-2 ps-3">${visibles}</ul>
+    ${restantes}
+    <p class="mb-0">¿Quieres continuar grabando con esos mismos datos?</p>
+  </div>`;
+
+  return confirm({
+    icon: 'warning',
+    title: 'Expediente ya existente',
+    html,
+    confirmText: 'Sí, continuar',
+    cancelText: 'Cancelar',
+  });
+}
+
 async function guardar(payload) {
   guardando.value = true;
   let guardado = false;
@@ -1041,6 +1145,12 @@ async function guardar(payload) {
         );
       }
     } else {
+      if (modoFormulario.value === 'crear') {
+        const continuar = await confirmarSiDuplicado(payload);
+
+        if (!continuar) return;
+      }
+
       const creado = await serviciosService.crear(payload);
       idGuardado = creado?.id_servicio ?? creado?.id ?? '';
       await registrarCreador(creado, idGuardado);
@@ -1830,6 +1940,7 @@ onBeforeUnmount(() => {
     :servicio="detalleServicio"
     :permisos="permisos"
     :etiquetas="etiquetas"
+    :resultados="resultados"
     :requiere-validacion-importe="requiereValidacionImporte"
     :nombres-usuarios="etiquetas.usuarios"
     :roles-usuarios="rolesUsuarios"
