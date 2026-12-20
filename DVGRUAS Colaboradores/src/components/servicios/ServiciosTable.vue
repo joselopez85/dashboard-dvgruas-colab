@@ -6,11 +6,9 @@ import { config } from "../../../config";
 import {
   TAMANOS_PAGINA,
   claveServicio,
-  colorEstado,
   colorInicialesCliente,
   esCopiaCoordinador,
   esServicioPlus,
-  estiloBadgeEstado,
   formatoImporte,
   formatearFechaApi,
   iconoCliente,
@@ -38,6 +36,7 @@ const props = defineProps({
   requiereValidacionImporte: { type: Boolean, default: false },
   destacados: { type: Array, default: () => [] },
   tarifasUsuarios: { type: Object, default: () => ({}) },
+  stickyTop: { type: Number, default: 0 },
 });
 
 const emit = defineEmits([
@@ -233,15 +232,6 @@ function esDestacada(fila) {
   );
 }
 
-/** `true` si el estado del servicio coincide con el indicado. */
-function estadoEs(fila, estado) {
-  return (
-    String(fila?.estado_servicio ?? "")
-      .toUpperCase()
-      .trim() === estado
-  );
-}
-
 /** `true` si el estado está en la lista indicada. */
 function estadoEnLista(fila, lista = []) {
   const actual = String(fila?.estado_servicio ?? "").toUpperCase();
@@ -279,9 +269,37 @@ function etiqueta(mapa, codigo, fallback) {
   return mapa?.[codigo] || fallback;
 }
 
-/** Color del texto de toda la fila según el estado del servicio. */
-function colorFila(fila) {
-  return colorEstado(props.etiquetas.coloresEstados, fila.estado_servicio);
+/** Clase CSS del badge de estado (los validados siempre salen en morado). */
+function claseBadgeEstado(fila) {
+  if (importeValidado(fila)) return "dv-status dv-status--validado";
+
+  const estado = String(fila?.estado_servicio ?? "")
+    .toUpperCase()
+    .trim();
+  const clases = {
+    SINCA: "sinca",
+    CALCU: "calcu",
+    CALCFIJO: "calcu",
+    INFO: "info",
+    CONFR: "confr",
+    ANUL: "anul",
+    ACEPT: "acept",
+    FACTU: "factu",
+    "N-A": "na",
+  };
+
+  return `dv-status dv-status--${clases[estado] ?? "otro"}`;
+}
+
+/** Texto del badge de estado. */
+function textoBadgeEstado(fila) {
+  if (importeValidado(fila)) return "Validado";
+
+  return etiqueta(
+    props.etiquetas.estados,
+    fila.estado_servicio,
+    "-Sin estado-",
+  );
 }
 
 function usuarioNombre(fila) {
@@ -322,7 +340,10 @@ function importeColumna(fila) {
 </script>
 
 <template>
-  <div class="dv-servicios-table-wrapper">
+  <div
+    class="dv-servicios-table-wrapper"
+    :style="{ '--dv-sticky-top': `${props.stickyTop}px` }"
+  >
     <div
       v-if="loading"
       class="dv-servicios-loading"
@@ -368,7 +389,7 @@ function importeColumna(fila) {
             <th v-if="mostrarColumnaCantidad" class="text-end">Cantidad</th>
             <th
               v-if="mostrarColumnaValorReal"
-              class="text-end dv-columna-especial"
+              class="text-end dv-columna-especial dv-columna-valor-real"
             >
               VR. REAL
               <span
@@ -379,7 +400,12 @@ function importeColumna(fila) {
             </th>
             <th v-if="mostrarColumnaValorFijo" class="text-end">Valor fijo</th>
             <th v-if="mostrarColumnaKmsValor" class="text-end">Kms / valor</th>
-            <th v-if="permisos.verImporte" class="text-end">Importe</th>
+            <th
+              v-if="permisos.verImporte"
+              class="text-end dv-columna-importe"
+            >
+              Importe
+            </th>
             <th>Tarifa</th>
             <th class="text-center">Opciones</th>
           </tr>
@@ -391,12 +417,8 @@ function importeColumna(fila) {
             :key="idDe(fila)"
             :class="{
               'is-selected': seleccion.includes(idDe(fila)),
-              'is-validated': importeValidado(fila),
-              'is-acept': estadoEs(fila, 'ACEPT'),
-              'is-factu': estadoEs(fila, 'FACTU'),
               'is-flash': esDestacada(fila),
             }"
-            :style="{ color: colorFila(fila) }"
             tabindex="0"
             @click="alClicarFila($event, fila)"
             @keydown.enter.self.prevent="toggleFila(fila)"
@@ -478,22 +500,8 @@ function importeColumna(fila) {
             </td>
 
             <td>
-              <span
-                class="dv-status"
-                :style="
-                  estiloBadgeEstado(
-                    etiquetas.coloresEstados,
-                    fila.estado_servicio,
-                  )
-                "
-              >
-                {{
-                  etiqueta(
-                    etiquetas.estados,
-                    fila.estado_servicio,
-                    "-Sin estado-",
-                  )
-                }}
+              <span :class="claseBadgeEstado(fila)">
+                {{ textoBadgeEstado(fila) }}
               </span>
             </td>
 
@@ -505,7 +513,10 @@ function importeColumna(fila) {
               {{ columnaOculta(fila, "CANTIDAD") ? "─" : (fila.cantidad ?? "—") }}
             </td>
 
-            <td v-if="mostrarColumnaValorReal" class="text-end">
+            <td
+              v-if="mostrarColumnaValorReal"
+              class="text-end dv-columna-valor-real"
+            >
               {{ esServicioPlus(fila) ? "─" : formatoImporte(valorRealFila(fila)) }}
             </td>
 
@@ -540,7 +551,10 @@ function importeColumna(fila) {
               </template>
             </td>
 
-            <td v-if="permisos.verImporte" class="text-end f-w-600">
+            <td
+              v-if="permisos.verImporte"
+              class="text-end f-w-600 dv-columna-importe"
+            >
               <ClickTooltip
                 v-if="importePendiente(fila)"
                 content="Importe sin validar"

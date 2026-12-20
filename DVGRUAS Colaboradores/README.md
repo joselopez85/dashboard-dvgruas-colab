@@ -302,12 +302,13 @@ cargado desde los assets de la plantilla.
 - **Color por estado**: el texto de toda la fila usa
   `servicio_estados.opciones.color`. Sin estado o sin color se usa
   `var(--dv-primary)`.
-- **Fondos por estado**: filas `ACEPT` en amarillo claro (`--dv-acept-bg`) y
-  `FACTU` en lila claro (`--dv-factu-bg`), con hover propio y variantes de modo
-  oscuro; la selección manda sobre ellos.
-- **Servicios validados**: las filas con `otros_parametros.validacion` usan el
-  fondo `var(--dv-validated-bg)` (`#e5fcf6`); la selección conserva su color. El
-  guiño solo anima el `box-shadow` y vuelve al fondo que tuviera la fila.
+- **Badges de estado**: la columna **Estado** usa badges con colores vivos y
+  texto contrastado (variables `--dv-badge-*`, con hover y variantes light/dark):
+  SINCA gris, CALCU/CALCFIJO/INFO naranja, CONFR azul, ANUL rojo, ACEPT verde,
+  FACTU fucsia, N-A negro y estados desconocidos gris azulado. No se pintan
+  fondos de fila por estado; solo queda el tinte de selección.
+- **Servicios validados**: si tienen `otros_parametros.validacion`, el badge
+  muestra **Validado** en morado con prioridad sobre el color del estado.
 - **Clientes**: el select usa solo los nombres de `GET /catalogos/clientes`. La
   respuesta se normaliza (array, `items` o `data`) y el formulario los solicita
   si aún no están cargados.

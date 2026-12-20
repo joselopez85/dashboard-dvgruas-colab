@@ -231,13 +231,14 @@ Login real contra la tabla `usuarios`:
   usuario autenticado está en `roles`, los campos de `enDetallesMostrar` se
   muestran con su valor real aunque la tarifa del servicio los oculte. Solo
   afecta al detalle; la tabla mantiene sus `─`.
-- El texto de cada fila se colorea con `servicio_estados.opciones.color`; si
-  falta el estado o el color, usa `var(--dv-primary)`. El fondo de la fila es
-  amarillo claro (`--dv-acept-bg`) en `ACEPT` y lila claro (`--dv-factu-bg`) en
-  `FACTU`, ambos con variante hover y modo oscuro; la selección manda sobre
-  ellos. La columna **Estado**
-  usa el badge `.dv-status` con el mismo patrón que Servicios recientes:
-  `estiloBadgeEstado()` aplica el color del catálogo y su fondo al 14 %.
+- La tabla no pinta fondos de fila por estado ni color de texto global; la
+  guía visual es el badge de la columna **Estado** (`.dv-status` con clases
+  `dv-status--sinca|calcu|info|confr|anul|acept|factu|na|validado|otro`).
+  Colores vivos con texto contrastado y variantes hover/light/dark definidos
+  con variables `--dv-badge-*` en `theme.css`. Los servicios con
+  `otros_parametros.validacion` muestran el texto **Validado** y el badge
+  morado, con prioridad sobre el color de su estado. La selección
+  (`is-selected`) y el guiño (`is-flash`) se mantienen.
 - Las filas con `otros_parametros.validacion` se pintan con
   `var(--dv-validated-bg)` (`#e5fcf6`); la selección mantiene su color. El guiño
   anima solo el `box-shadow`, por lo que al terminar vuelve al fondo que ya

@@ -13,11 +13,46 @@
   --dv-primary-soft: #dfe4f6;
   /* Fondo de filas con importes validados */
   --dv-validated-bg: #e5fcf6;
-  /* Fondos de filas por estado: ACEPT (amarillo claro) y FACTU (lila claro) */
-  --dv-acept-bg: #fff8e1;
-  --dv-acept-bg-hover: #fff1c2;
-  --dv-factu-bg: #f0e8fb;
-  --dv-factu-bg-hover: #e6d9f7;
+  /* Badges de estado de servicios (light): fondo vivo y texto contrastado */
+  --dv-badge-sinca-bg: #6b7280;
+  --dv-badge-sinca-bg-hover: #4b5563;
+  --dv-badge-sinca-text: #ffffff;
+  --dv-badge-naranja-bg: #f59e0b;
+  --dv-badge-naranja-bg-hover: #d97706;
+  --dv-badge-naranja-text: #3b2200;
+  --dv-badge-confr-bg: #2563eb;
+  --dv-badge-confr-bg-hover: #1d4ed8;
+  --dv-badge-confr-text: #ffffff;
+  --dv-badge-anul-bg: #dc2626;
+  --dv-badge-anul-bg-hover: #b91c1c;
+  --dv-badge-anul-text: #ffffff;
+  --dv-badge-acept-bg: #15803d;
+  --dv-badge-acept-bg-hover: #166534;
+  --dv-badge-acept-text: #ffffff;
+  --dv-badge-validado-bg: #7c3aed;
+  --dv-badge-validado-bg-hover: #6d28d9;
+  --dv-badge-validado-text: #ffffff;
+  --dv-badge-na-bg: #1f2937;
+  --dv-badge-na-bg-hover: #111827;
+  --dv-badge-na-text: #ffffff;
+  --dv-badge-factu-bg: #db2777;
+  --dv-badge-factu-bg-hover: #be185d;
+  --dv-badge-factu-text: #ffffff;
+  --dv-badge-otro-bg: #64748b;
+  --dv-badge-otro-bg-hover: #475569;
+  --dv-badge-otro-text: #ffffff;
+  /* Columna IMPORTE: verde claro corporativo (light) */
+  --dv-importe-bg: #eaf6ec;
+  --dv-importe-bg-hover: #d9efdd;
+  --dv-importe-header-bg: #d2ebd7;
+  --dv-importe-header-text: #1e5a33;
+  --dv-importe-border: #b7dcbf;
+  /* Columna VR. REAL: azul claro corporativo (light) */
+  --dv-valor-real-bg: #f4f6fd;
+  --dv-valor-real-bg-hover: #e3e9fa;
+  --dv-valor-real-header-bg: #eef1fb;
+  --dv-valor-real-header-text: var(--dv-secondary);
+  --dv-valor-real-border: #cfd8f0;
   /* Botón Gestionar: verde corporativo */
   --dv-gestion-bg: #2f9e5a;
   --dv-gestion-bg-hover: #288a4e;
@@ -83,10 +118,47 @@ body.dark-only,
   --dv-gestion-disabled-bg: #24382d;
   --dv-gestion-disabled-border: #30493b;
   --dv-gestion-disabled-text: #7f9b8b;
-  --dv-acept-bg: #3a3320;
-  --dv-acept-bg-hover: #4a4127;
-  --dv-factu-bg: #2e2540;
-  --dv-factu-bg-hover: #3a2f52;
+  /* Badges de estado de servicios (dark) */
+  --dv-badge-sinca-bg: #94a3b8;
+  --dv-badge-sinca-bg-hover: #a8b6c9;
+  --dv-badge-sinca-text: #111827;
+  --dv-badge-naranja-bg: #fbbf24;
+  --dv-badge-naranja-bg-hover: #f59e0b;
+  --dv-badge-naranja-text: #3b2200;
+  --dv-badge-confr-bg: #3b82f6;
+  --dv-badge-confr-bg-hover: #2563eb;
+  --dv-badge-confr-text: #ffffff;
+  --dv-badge-anul-bg: #ef4444;
+  --dv-badge-anul-bg-hover: #dc2626;
+  --dv-badge-anul-text: #ffffff;
+  --dv-badge-acept-bg: #22c55e;
+  --dv-badge-acept-bg-hover: #16a34a;
+  --dv-badge-acept-text: #052e16;
+  --dv-badge-validado-bg: #a78bfa;
+  --dv-badge-validado-bg-hover: #8b5cf6;
+  --dv-badge-validado-text: #1e1033;
+  --dv-badge-na-bg: #0b0f19;
+  --dv-badge-na-bg-hover: #111827;
+  --dv-badge-na-text: #f3f4f6;
+  --dv-badge-na-border: #6b7280;
+  --dv-badge-factu-bg: #f472b6;
+  --dv-badge-factu-bg-hover: #ec4899;
+  --dv-badge-factu-text: #4a0d2c;
+  --dv-badge-otro-bg: #94a3b8;
+  --dv-badge-otro-bg-hover: #a8b6c9;
+  --dv-badge-otro-text: #111827;
+  /* Columna IMPORTE: verde oscuro suave (dark) */
+  --dv-importe-bg: #24382d;
+  --dv-importe-bg-hover: #2d4638;
+  --dv-importe-header-bg: #2f4b3b;
+  --dv-importe-header-text: #b8ebc7;
+  --dv-importe-border: #3f624c;
+  /* Columna VR. REAL: azul oscuro suave (dark) */
+  --dv-valor-real-bg: #232a45;
+  --dv-valor-real-bg-hover: #2d3658;
+  --dv-valor-real-header-bg: #29304d;
+  --dv-valor-real-header-text: #dbe3ff;
+  --dv-valor-real-border: #3a4568;
   --dv-valores-reales-bg: #3a2f52;
   --dv-valores-reales-bg-hover: #453865;
   --dv-valores-reales-bg-active: #4f4072;
@@ -1178,30 +1250,76 @@ body.dark-only .dv-servicios-loading {
   cursor: pointer;
 }
 
-/* Filas de servicios con importes validados (padre o copia). */
-.dv-servicios-table tbody tr.is-validated > td {
-  background-color: var(--dv-validated-bg);
+/* Badges de estado: colores vivos y texto contrastado (light/dark). */
+.dv-servicios-table .dv-status {
+  background-color: var(--dv-badge-bg, transparent);
+  color: var(--dv-badge-text, inherit);
+  box-shadow: inset 0 0 0 1px var(--dv-badge-border, transparent);
+  transition: background-color 0.15s ease;
 }
 
-/* Estado ACEPT: fondo amarillo claro (con hover). */
-.dv-servicios-table tbody tr.is-acept > td {
-  background-color: var(--dv-acept-bg);
+.dv-servicios-table .dv-status--sinca {
+  --dv-badge-bg: var(--dv-badge-sinca-bg);
+  --dv-badge-bg-hover: var(--dv-badge-sinca-bg-hover);
+  --dv-badge-text: var(--dv-badge-sinca-text);
 }
 
-.dv-servicios-table tbody tr.is-acept:hover > td {
-  background-color: var(--dv-acept-bg-hover);
+.dv-servicios-table .dv-status--calcu,
+.dv-servicios-table .dv-status--info {
+  --dv-badge-bg: var(--dv-badge-naranja-bg);
+  --dv-badge-bg-hover: var(--dv-badge-naranja-bg-hover);
+  --dv-badge-text: var(--dv-badge-naranja-text);
 }
 
-/* Estado FACTU: fondo lila claro (con hover). */
-.dv-servicios-table tbody tr.is-factu > td {
-  background-color: var(--dv-factu-bg);
+.dv-servicios-table .dv-status--confr {
+  --dv-badge-bg: var(--dv-badge-confr-bg);
+  --dv-badge-bg-hover: var(--dv-badge-confr-bg-hover);
+  --dv-badge-text: var(--dv-badge-confr-text);
 }
 
-.dv-servicios-table tbody tr.is-factu:hover > td {
-  background-color: var(--dv-factu-bg-hover);
+.dv-servicios-table .dv-status--anul {
+  --dv-badge-bg: var(--dv-badge-anul-bg);
+  --dv-badge-bg-hover: var(--dv-badge-anul-bg-hover);
+  --dv-badge-text: var(--dv-badge-anul-text);
 }
 
-/* La selección manda sobre el fondo de validado y de estado. */
+.dv-servicios-table .dv-status--acept {
+  --dv-badge-bg: var(--dv-badge-acept-bg);
+  --dv-badge-bg-hover: var(--dv-badge-acept-bg-hover);
+  --dv-badge-text: var(--dv-badge-acept-text);
+}
+
+.dv-servicios-table .dv-status--validado {
+  --dv-badge-bg: var(--dv-badge-validado-bg);
+  --dv-badge-bg-hover: var(--dv-badge-validado-bg-hover);
+  --dv-badge-text: var(--dv-badge-validado-text);
+}
+
+.dv-servicios-table .dv-status--na {
+  --dv-badge-bg: var(--dv-badge-na-bg);
+  --dv-badge-bg-hover: var(--dv-badge-na-bg-hover);
+  --dv-badge-text: var(--dv-badge-na-text);
+  --dv-badge-border: var(--dv-badge-na-border, transparent);
+}
+
+.dv-servicios-table .dv-status--factu {
+  --dv-badge-bg: var(--dv-badge-factu-bg);
+  --dv-badge-bg-hover: var(--dv-badge-factu-bg-hover);
+  --dv-badge-text: var(--dv-badge-factu-text);
+}
+
+.dv-servicios-table .dv-status--otro {
+  --dv-badge-bg: var(--dv-badge-otro-bg);
+  --dv-badge-bg-hover: var(--dv-badge-otro-bg-hover);
+  --dv-badge-text: var(--dv-badge-otro-text);
+}
+
+.dv-servicios-table tbody tr:hover .dv-status,
+.dv-servicios-table tbody tr .dv-status:hover {
+  background-color: var(--dv-badge-bg-hover, var(--dv-badge-bg));
+}
+
+/* La selección tiñe la fila; las columnas especiales conservan su fondo. */
 .dv-servicios-table tbody tr.is-selected > td {
   background-color: rgba(41, 61, 143, 0.08);
 }
@@ -1210,15 +1328,62 @@ body.dark-only .dv-servicios-loading {
   width: 38px;
 }
 
-/* Cabecera de la columna especial VR. REAL. */
-.dv-servicios-table thead th.dv-columna-especial {
-  background-color: #eef1fb;
-  color: var(--dv-secondary);
+/* Columna especial VR. REAL (cabecera y celdas) en azul claro corporativo. */
+.dv-servicios-table thead th.dv-columna-especial,
+.dv-servicios-table thead th.dv-columna-valor-real {
+  background-color: var(--dv-valor-real-header-bg);
+  color: var(--dv-valor-real-header-text);
+  border-bottom-color: var(--dv-valor-real-border);
 }
 
-body.dark-only .dv-servicios-table thead th.dv-columna-especial {
-  background-color: #29304d;
-  color: #dbe3ff;
+.dv-servicios-table tbody td.dv-columna-valor-real {
+  background-color: var(--dv-valor-real-bg);
+  border-left: 1px solid var(--dv-valor-real-border);
+  border-right: 1px solid var(--dv-valor-real-border);
+}
+
+.dv-servicios-table tbody tr:hover > td.dv-columna-valor-real {
+  background-color: var(--dv-valor-real-bg-hover);
+}
+
+.dv-servicios-table tbody tr.is-selected > td.dv-columna-valor-real {
+  background-color: var(--dv-valor-real-bg);
+  box-shadow: inset 0 0 0 9999px rgba(41, 61, 143, 0.08);
+}
+
+.dv-servicios-table tbody tr.is-selected:hover > td.dv-columna-valor-real {
+  background-color: var(--dv-valor-real-bg-hover);
+}
+
+/* Columna IMPORTE resaltada en verde claro corporativo (light/dark). */
+.dv-servicios-table thead th.dv-columna-importe {
+  background-color: var(--dv-importe-header-bg);
+  color: var(--dv-importe-header-text);
+  border-bottom-color: var(--dv-importe-border);
+}
+
+.dv-servicios-table tbody td.dv-columna-importe {
+  background-color: var(--dv-importe-bg);
+  border-left: 1px solid var(--dv-importe-border);
+  border-right: 1px solid var(--dv-importe-border);
+}
+
+.dv-servicios-table thead th.dv-columna-importe,
+.dv-servicios-table tbody td.dv-columna-importe {
+  box-shadow: none;
+}
+
+.dv-servicios-table tbody tr:hover > td.dv-columna-importe {
+  background-color: var(--dv-importe-bg-hover);
+}
+
+.dv-servicios-table tbody tr.is-selected > td.dv-columna-importe {
+  background-color: var(--dv-importe-bg);
+  box-shadow: inset 0 0 0 9999px rgba(41, 61, 143, 0.08);
+}
+
+.dv-servicios-table tbody tr.is-selected:hover > td.dv-columna-importe {
+  background-color: var(--dv-importe-bg-hover);
 }
 
 /* Checkbox del theme Admiro dentro de la tabla de servicios. */
@@ -1325,6 +1490,35 @@ body.dark-only .dv-badge-sin-iva {
   font-weight: 800;
   letter-spacing: 0.04em;
   vertical-align: middle;
+}
+
+/* En escritorio la cabecera de la tabla queda fija bajo la toolbar flotante. */
+@media (min-width: 1200px) {
+  .dv-servicios-table-wrapper .table-responsive {
+    overflow: visible;
+  }
+
+  /* Con border-collapse: collapse los bordes del thead sticky no se pintan
+     al hacer scroll en Chromium. */
+  .dv-servicios-table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .dv-servicios-table thead th {
+    position: sticky;
+    top: var(--dv-sticky-top, 0);
+    z-index: 2;
+    background-color: var(--white, #ffffff);
+    background-clip: padding-box;
+    border-bottom: 1px solid var(--light-border);
+    box-shadow: none;
+  }
+
+  body.dark-only .dv-servicios-table thead th:not(.dv-columna-especial):not(.dv-columna-importe) {
+    background-color: #1f253f;
+    border-bottom-color: var(--light-border);
+  }
 }
 
 /* Al hacer scroll horizontal, Expediente y Cliente quedan fijas. */

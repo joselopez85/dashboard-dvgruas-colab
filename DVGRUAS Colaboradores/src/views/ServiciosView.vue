@@ -149,6 +149,8 @@ const filasDestacadas = ref([]);
 
 // Toolbar flotante al perder de vista la original.
 const toolbarSentinel = ref(null);
+const toolbarHeader = ref(null);
+const toolbarAltura = ref(0);
 const toolbarFlotante = ref(false);
 const toolbarOculta = ref(false);
 let rafToolbar = null;
@@ -1658,6 +1660,12 @@ function actualizarToolbarFlotante() {
 
   if (!centinela) return;
 
+  const encabezado = toolbarHeader.value;
+
+  if (encabezado && encabezado.offsetHeight !== toolbarAltura.value) {
+    toolbarAltura.value = encabezado.offsetHeight;
+  }
+
   const flotante = centinela.getBoundingClientRect().top < 0;
 
   toolbarFlotante.value = flotante;
@@ -1721,6 +1729,7 @@ onBeforeUnmount(() => {
         aria-hidden="true"
       ></div>
       <div
+        ref="toolbarHeader"
         class="card-header card-no-border pb-0 dv-servicios-toolbar-header"
         :class="{
           'is-floating': toolbarFlotante && !toolbarOculta,
@@ -1786,6 +1795,9 @@ onBeforeUnmount(() => {
           :permisos="permisos"
           :etiquetas="etiquetas"
           :tarifas-usuarios="tarifasUsuarios"
+          :sticky-top="
+            toolbarFlotante && !toolbarOculta ? toolbarAltura : 0
+          "
           :puede-editar="puedeEditar"
           :puede-duplicar="puedeDuplicar"
           :puede-recuperar="puedeRecuperar"
