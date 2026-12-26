@@ -2,10 +2,14 @@
 import { computed, reactive, ref } from 'vue';
 import DatepickerInput from '@/components/ui/DatepickerInput.vue';
 import ModalShell from '@/components/ui/ModalShell.vue';
+import RangeSliderInput from '@/components/ui/RangeSliderInput.vue';
 import Select2Input from '@/components/ui/Select2Input.vue';
 import { useModalClose } from '@/composables/useModalClose';
 import { compareDates } from '@/composables/useDatepicker';
-import { crearFiltrosVacios } from '@/config/servicios';
+import {
+  crearFiltrosVacios,
+  rangosFiltrosServicios,
+} from '@/config/servicios';
 
 const props = defineProps({
   filtros: { type: Object, default: () => ({}) },
@@ -14,6 +18,9 @@ const props = defineProps({
   usuarios: { type: Array, default: () => [] },
   usuariosLoading: { type: Boolean, default: false },
   resultados: { type: Array, default: () => [] },
+  mostrarFiltroImporte: { type: Boolean, default: false },
+  mostrarFiltroValorReal: { type: Boolean, default: false },
+  rangos: { type: Object, default: () => ({}) },
 });
 
 const emit = defineEmits(['close', 'apply']);
@@ -70,9 +77,115 @@ const resultadosOpciones = computed(() => {
   ];
 });
 
+const rangosConfig = computed(() => {
+  const base = rangosFiltrosServicios();
+  const normalizar = (rango, fallback) => {
+    const min = Number(rango?.min);
+    const max = Number(rango?.max);
+    const step = Number(rango?.step);
+
+    return {
+      min: Number.isFinite(min) ? min : fallback.min,
+      max: Number.isFinite(max) ? max : fallback.max,
+      step: Number.isFinite(step) && step > 0 ? step : fallback.step,
+    };
+  };
+
+  return {
+    importe: normalizar(props.rangos?.importe, base.importe),
+    valorReal: normalizar(
+      props.rangos?.valorReal ?? props.rangos?.valor_real,
+      base.valorReal,
+    ),
+  };
+});
+
+const rangoImporteValor = computed({
+  get() {
+    if (
+      borrador.importe_min === null &&
+      borrador.importe_max === null
+    ) {
+      return null;
+    }
+
+    const base = rangosConfig.value.importe;
+    const min =
+      borrador.importe_min === null || borrador.importe_min === undefined
+        ? base.min
+        : Number(borrador.importe_min);
+    const max =
+      borrador.importe_max === null || borrador.importe_max === undefined
+        ? base.max
+        : Number(borrador.importe_max);
+
+    return [min, max];
+  },
+  set(valor) {
+    if (!Array.isArray(valor)) {
+      borrador.importe_min = null;
+      borrador.importe_max = null;
+      return;
+    }
+
+    borrador.importe_min = Number(valor[0]);
+    borrador.importe_max = Number(valor[1]);
+  },
+});
+
+const rangoValorRealValor = computed({
+  get() {
+    if (
+      borrador.valor_real_min === null &&
+      borrador.valor_real_max === null
+    ) {
+      return null;
+    }
+
+    const base = rangosConfig.value.valorReal;
+    const min =
+      borrador.valor_real_min === null ||
+      borrador.valor_real_min === undefined
+        ? base.min
+        : Number(borrador.valor_real_min);
+    const max =
+      borrador.valor_real_max === null ||
+      borrador.valor_real_max === undefined
+        ? base.max
+        : Number(borrador.valor_real_max);
+
+    return [min, max];
+  },
+  set(valor) {
+    if (!Array.isArray(valor)) {
+      borrador.valor_real_min = null;
+      borrador.valor_real_max = null;
+      return;
+    }
+
+    borrador.valor_real_min = Number(valor[0]);
+    borrador.valor_real_max = Number(valor[1]);
+  },
+});
+
 function limpiar() {
   Object.assign(borrador, crearFiltrosVacios());
   error.value = '';
+}
+
+function validarRango(minimo, maximo, nombre) {
+  if (minimo === null || minimo === undefined) return true;
+  if (maximo === null || maximo === undefined) return true;
+
+  const min = Number(minimo);
+  const max = Number(maximo);
+
+  if (Number.isFinite(min) && Number.isFinite(max) && min > max) {
+    error.value = `El rango de ${nombre} no es válido: el mínimo no puede superar el máximo.`;
+    return false;
+  }
+
+  return true;
 }
 
 function alCambiarDesde(valor) {
@@ -109,6 +222,32 @@ function aplicar() {
         'La fecha fin hasta no puede ser anterior a la fecha fin desde.';
       return;
     }
+  }
+
+  if (props.mostrarFiltroImporte) {
+    if (
+      !validarRango(borrador.importe_min, borrador.importe_max, 'importe')
+    ) {
+      return;
+    }
+  } else {
+    borrador.importe_min = null;
+    borrador.importe_max = null;
+  }
+
+  if (props.mostrarFiltroValorReal) {
+    if (
+      !validarRango(
+        borrador.valor_real_min,
+        borrador.valor_real_max,
+        'valor real',
+      )
+    ) {
+      return;
+    }
+  } else {
+    borrador.valor_real_min = null;
+    borrador.valor_real_max = null;
   }
 
   emit('apply', { ...borrador });
@@ -275,6 +414,28 @@ function aplicar() {
             Si eliges un mes de finalización, se ignoran las fechas de fin.
           </small>
         </div>
+      </div>
+
+      <div v-if="props.mostrarFiltroImporte" class="col-md-6">
+        <RangeSliderInput
+          id="dv-filtro-importe-rango"
+          v-model="rangoImporteValor"
+          label="Importe (€)"
+          :min="rangosConfig.importe.min"
+          :max="rangosConfig.importe.max"
+          :step="rangosConfig.importe.step"
+        />
+      </div>
+
+      <div v-if="props.mostrarFiltroValorReal" class="col-md-6">
+        <RangeSliderInput
+          id="dv-filtro-valor-real-rango"
+          v-model="rangoValorRealValor"
+          label="Valor real (VR. REAL)"
+          :min="rangosConfig.valorReal.min"
+          :max="rangosConfig.valorReal.max"
+          :step="rangosConfig.valorReal.step"
+        />
       </div>
 
       <div v-if="error" class="col-12">

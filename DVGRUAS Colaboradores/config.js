@@ -29,6 +29,11 @@ export const config = {
     // Color de texto de los usuarios inactivos en la tabla de usuarios (tb:usuarios)
     textColor: "#E95D40",
   },
+  // Configuración de la vista Usuarios (/usuarios).
+  usuarios: {
+    // Tarifas admitidas para los empleados asignados a un coordinador (COOR).
+    tarifasEmpleadoCoor: ["FIJO", "ACOR"],
+  },
   // Iconos de la columna Cliente de la tabla de servicios.
   // La clave se compara sin distinguir mayúsculas, tildes ni espacios repetidos.
   // El valor es el archivo dentro de public/assets/images/clientes/.
@@ -45,6 +50,16 @@ export const config = {
     RACC: "RACC.webp",
     RACE: "RACE.webp",
     PLUS: "PLUS.webp",
+  },
+
+  // Valor por defecto para de los medios a utilzar. Generalmente sólo afecta a los servicios del cliente EFICALIA
+  medios: {
+    vehiculos: {
+      G: "Grúa Plataforma",
+      M: "Grúa Moto",
+    },
+    // Sólo los roles de los usuarios autenticados que encajen en esta lista podrán ver el botón de modificación de medio
+    rolesPuedenCambiarMedios: ["ADMIN"],
   },
 
   // Configuración que afecta directamente a la vista 'Panel'
@@ -131,9 +146,22 @@ export const config = {
       ],
       colorOtros: "#8A94A6",
     },
+    // Configuración de la card 'Servicios por cliente'.
+    serviciosPorCliente: {
+      // Número de clientes visibles antes de pulsar "Ver todos".
+      limiteInicial: 6,
+    },
   },
 
   servicios: {
+    // Configuración de los range sliders del modal Filtros.
+    filtros: {
+      rangos: {
+        importe: { min: 0, max: 3000, step: 20 },
+        valorReal: { min: 0, max: 3000, step: 20 },
+      },
+    },
+
     nuevos: {
       // Listado de resultados que no se mostrarán en el select 'Resultado' del modal 'ServicioDetalleModal' (modal de servicio)
       // También exluye estos resultados del modal 'DetalleServicioModal' en la edición del campo 'Resultado'
@@ -201,6 +229,12 @@ export const config = {
       regresarEstado: "CONFR",
     },
 
+    // Botón 'Re-tarificar' del modal 'DetallesServicioModal.vue'
+    btnRetarificar: {
+      // Estará oculto en los estados de servicio que encajen en los estados de esta lista
+      OcultarEnEstadosServicio: ["FACTU", "SINCA"],
+    },
+
     // Validación global. Es el rol del usuario autenticado.
     rolesNecesitanValidacionParaVerImporte: ["AUTON", "COOR"],
 
@@ -251,8 +285,6 @@ export const config = {
       mostrarBotonSoloEnRoles: ["AUTON", "COOR"],
       // Oculta el botón 'Validar importe' en el modal 'ServicioDetalleModal' para los estados de servicio indicados en esta lista.
       ocultarBotonValidarImporteEstadoServicio: ["SINCA"],
-      // Oculta el botón 'Re-tarificar' en el modal 'ServicioDetalleModal' para los estados de servicio indicados en esta lista.
-      ocultarBotonRetarificarEstadoServicio: ["SINCA", "CALCU"],
       // Oculta los íconos/enlaces y el botón de 'ServicioDetalleModal.vue' que se usan para cambiar el 'Valor del servicio (a pagar)', 'Cantidad', 'Kms por ruta' y 'Re-tarificar' (si se muestran)
       // Para volver a verlos el usuario debe retroceder la validación de los importes (botón 'Retroceder validación' si es visible, por supuesto)
       // se revisa desde tb:otros_parametros.validacion (si existe clave 'validacion')
@@ -361,6 +393,15 @@ export const config = {
       prefijoNumero: "FAC",
       // Longitud máxima del número de factura/pago.
       maxCaracteresNumero: 50,
+      // Métodos de pago disponibles en los modales de facturación.
+      // Se guardan en otros_parametros.facturacion.metodo.
+      metodosPago: [
+        "Efectivo",
+        "Tarjeta",
+        "Bizum",
+        "Transferencia",
+        "Bonificación salario",
+      ],
     },
 
     // Configuración del modal 'Resúmenes' (toolbar > Gestionar > Resúmenes).

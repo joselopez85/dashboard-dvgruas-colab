@@ -8,12 +8,14 @@ import {
   ref,
   watch,
 } from 'vue';
+import { useRoute } from 'vue-router';
 import PageTitle from '@/components/ui/PageTitle.vue';
 import ServicioAccionesModal from '@/components/servicios/ServicioAccionesModal.vue';
 import ServicioDetalleModal from '@/components/servicios/ServicioDetalleModal.vue';
 import ServicioFormModal from '@/components/servicios/ServicioFormModal.vue';
 import ServicioPlusModal from '@/components/servicios/ServicioPlusModal.vue';
 import ServicioUsuarioModal from '@/components/servicios/ServicioUsuarioModal.vue';
+import ServiciosAceptacionResultadoModal from '@/components/servicios/ServiciosAceptacionResultadoModal.vue';
 import ServiciosExportModal from '@/components/servicios/ServiciosExportModal.vue';
 import ServiciosFacturarModal from '@/components/servicios/ServiciosFacturarModal.vue';
 import ServiciosFacturacionResultadoModal from '@/components/servicios/ServiciosFacturacionResultadoModal.vue';
@@ -22,6 +24,7 @@ import ServiciosResumenModal from '@/components/servicios/ServiciosResumenModal.
 import ServiciosResumenResultadoModal from '@/components/servicios/ServiciosResumenResultadoModal.vue';
 import ServiciosTable from '@/components/servicios/ServiciosTable.vue';
 import ServiciosToolbar from '@/components/servicios/ServiciosToolbar.vue';
+import ServiciosValidacionResultadoModal from '@/components/servicios/ServiciosValidacionResultadoModal.vue';
 import {
   alert as swalAlert,
   confirm,
@@ -50,6 +53,7 @@ import {
   normalizarClientes,
   permisosServicios,
   puedeCrearServicioPlus,
+  rangosFiltrosServicios,
 } from '@/config/servicios';
 import { catalogosService, serviciosService } from '@/services/api';
 import {
@@ -67,6 +71,7 @@ import { useAuth } from '@/stores/auth';
 import { usePanelConfig } from '@/stores/panelConfig';
 import { config } from '../../config';
 
+const route = useRoute();
 const { user } = useAuth();
 const { rolesValidacion } = usePanelConfig();
 
@@ -79,6 +84,17 @@ const puedeCrearPlus = computed(() =>
   puedeCrearServicioPlus(user.value?.role, permisos.value),
 );
 
+/** Acciones lanza jobs reales: requiere menú Workers (o ADMIN). */
+const tieneMenuWorkers = computed(() => {
+  const rol = String(user.value?.role ?? '').toUpperCase();
+
+  if (rol === 'ADMIN') return true;
+
+  const menu = user.value?.permissions?.menu_access;
+
+  return Array.isArray(menu) && menu.includes('workers');
+});
+
 /** Aceptación masiva del mes: solo los roles de config.servicios.aceptacionMasiva. */
 const puedeAceptarMes = computed(() => {
   const roles = (config.servicios?.aceptacionMasiva?.roles ?? []).map((rol) =>
@@ -89,13 +105,42 @@ const puedeAceptarMes = computed(() => {
   return roles.includes(rolActual);
 });
 
+/** Validación masiva de importes: solo roles configurados (como el detalle). */
+const puedeValidarImportes = computed(() => {
+  const roles = (
+    config.servicios?.importes?.rolesPuedenValidarImportes ?? []
+  ).map((rol) => String(rol).toUpperCase().trim());
+
+  return roles.includes(
+    String(user.value?.role ?? '').toUpperCase().trim(),
+  );
+});
+
+/** El filtro de importe solo se muestra si la columna Importe es visible. */
+const mostrarFiltroImporte = computed(() => permisos.value.verImporte);
+
+/** El filtro de valor real sigue las mismas reglas que la columna VR. REAL. */
+const mostrarFiltroValorReal = computed(() => {
+  if (permisos.value.verValorReal !== true) return false;
+
+  const normalizar = (valor) => String(valor ?? '').toUpperCase().trim();
+  const roles = (
+    config.servicios?.vistas?.tablaServicios?.columnasEspeciales
+      ?.mostrarColumnaValorRealRolesUsuarios ?? []
+  ).map(normalizar);
+
+  return roles.includes(normalizar(user.value?.role));
+});
+
+const rangosFiltros = computed(() => rangosFiltrosServicios());
+
 const requiereValidacionImporte = computed(() =>
   (rolesValidacion.value ?? [])
     .map((rol) => String(rol).toUpperCase())
     .includes(String(user.value?.role ?? '').toUpperCase()),
 );
 
-const busqueda = ref('');
+const busqueda = ref(String(route.query.q ?? '').trim());
 const pagina = ref(1);
 const limite = ref(50);
 const total = ref(0);
@@ -104,6 +149,7 @@ const cargando = ref(false);
 const errorCarga = ref('');
 const seleccion = ref([]);
 const mostrarCopias = ref(true);
+const mostrarPlus = ref(true);
 
 const filasVisibles = computed(() =>
   mostrarCopias.value
@@ -149,8 +195,6 @@ const filasDestacadas = ref([]);
 
 // Toolbar flotante al perder de vista la original.
 const toolbarSentinel = ref(null);
-const toolbarHeader = ref(null);
-const toolbarAltura = ref(0);
 const toolbarFlotante = ref(false);
 const toolbarOculta = ref(false);
 let rafToolbar = null;
@@ -163,6 +207,7 @@ const tarifasDvError = ref('');
 
 // Modal PLUS y selector de usuario compartido con el formulario normal.
 const plusAbierto = ref(false);
+const modoPlus = ref('crear');
 const servicioPlusEditando = ref(null);
 const plusFormRef = ref(null);
 const usuarioPlusNombre = ref('');
@@ -183,7 +228,7 @@ const resumenResultado = ref(null);
 const resumenResultadoAbierto = ref(false);
 const resumenSolicitud = reactive({ desde: '', hasta: '', usuario: '' });
 
-// Modal Facturar (rango de fecha_finalizado + usuario + número de factura).
+// Modal Facturar/Pagar (rango de fecha_finalizado o selección de servicios).
 const facturacionConfig = computed(() => config.servicios?.facturacion ?? {});
 const puedeFacturar = computed(() => {
   const roles = (facturacionConfig.value.rolesPuedenFacturar ?? []).map((rol) =>
@@ -195,15 +240,28 @@ const puedeFacturar = computed(() => {
   );
 });
 const facturarAbierto = ref(false);
+const facturarModo = ref('rango');
+const facturacionIds = ref([]);
 const facturando = ref(false);
 const facturarError = ref('');
 const facturacionResultado = ref(null);
 const facturacionResultadoAbierto = ref(false);
 const facturacionSolicitud = reactive({
+  modo: 'rango',
+  seleccionados: 0,
   desde: '',
   hasta: '',
   usuario: '',
+  metodo: '',
 });
+
+// Aceptación forzada de servicios seleccionados (reglas de aceptar-mes).
+const aceptacionResultado = ref(null);
+const aceptacionResultadoAbierto = ref(false);
+
+// Validación de importes de servicios seleccionados (reglas del detalle).
+const validacionResultado = ref(null);
+const validacionResultadoAbierto = ref(false);
 
 let peticionActual = 0;
 let controlador = null;
@@ -354,6 +412,7 @@ async function cargar({ conservarSeleccion = false } = {}) {
     const textoBusqueda = busqueda.value.trim();
 
     if (textoBusqueda) parametros.q = textoBusqueda;
+    if (!mostrarPlus.value) parametros.incluir_plus = 'false';
 
     const datos = await serviciosService.listar(
       parametros,
@@ -486,6 +545,10 @@ function cambiarPagina(nuevaPagina) {
   cargar();
 }
 
+function subirAlInicioPagina() {
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+}
+
 function cambiarLimite(nuevoLimite) {
   limite.value = nuevoLimite;
   pagina.value = 1;
@@ -509,6 +572,12 @@ function cambiarMostrarCopias(valor) {
     );
     seleccion.value = seleccion.value.filter((id) => visibles.has(id));
   }
+}
+
+function cambiarMostrarPlus(valor) {
+  mostrarPlus.value = Boolean(valor);
+  pagina.value = 1;
+  cargar();
 }
 
 async function abrirFiltros() {
@@ -607,6 +676,8 @@ const facturacionUsuarioLabel = computed(() => {
 });
 
 async function abrirFacturar() {
+  facturarModo.value = 'rango';
+  facturacionIds.value = [];
   facturarError.value = '';
   facturacionResultado.value = null;
   facturacionResultadoAbierto.value = false;
@@ -615,30 +686,91 @@ async function abrirFacturar() {
   if (!usuarios.value.length) await cargarUsuarios();
 }
 
-/** Factura servicios por rango con la API y muestra el resumen. */
+/** Abre la facturación/pago solo para los servicios seleccionados. */
+function abrirFacturarSeleccion() {
+  const ids = [];
+
+  for (const fila of filasSeleccionadas.value) {
+    const id = String(fila?.id_servicio ?? fila?.id ?? '').trim();
+
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+
+  if (ids.length === 0) {
+    toastWarning(
+      'Facturar/Pagar servicio',
+      'Selecciona al menos un servicio.',
+    );
+    return;
+  }
+
+  if (ids.length > 200) {
+    toastWarning(
+      'Facturar/Pagar servicio',
+      'Puedes facturar/pagar como máximo 200 servicios a la vez.',
+    );
+    return;
+  }
+
+  facturarModo.value = 'seleccion';
+  facturacionIds.value = ids;
+  facturarError.value = '';
+  facturacionResultado.value = null;
+  facturacionResultadoAbierto.value = false;
+  facturarAbierto.value = true;
+}
+
+/** Factura/paga servicios por rango o selección con la API y muestra el resumen. */
 async function generarFacturacion(datos) {
   if (facturando.value) return;
 
+  const { modo = facturarModo.value, ...payload } = datos;
+  const esSeleccion = modo === 'seleccion';
+
   facturarError.value = '';
   facturando.value = true;
-  facturacionSolicitud.desde = datos.desde;
-  facturacionSolicitud.hasta = datos.hasta;
-  facturacionSolicitud.usuario = datos.usuario || '';
+  facturacionSolicitud.modo = modo;
+  facturacionSolicitud.metodo = payload.metodo || '';
+  facturacionSolicitud.seleccionados = esSeleccion
+    ? Array.isArray(payload.ids_servicio)
+      ? payload.ids_servicio.length
+      : 0
+    : 0;
+
+  if (esSeleccion) {
+    facturacionSolicitud.desde = '';
+    facturacionSolicitud.hasta = '';
+    facturacionSolicitud.usuario = '';
+  } else {
+    facturacionSolicitud.desde = payload.desde;
+    facturacionSolicitud.hasta = payload.hasta;
+    facturacionSolicitud.usuario = payload.usuario || '';
+  }
 
   try {
-    const respuesta = await serviciosService.facturar(datos);
-    const total = Number(respuesta?.total ?? respuesta?.afectados) || 0;
+    const respuesta = await serviciosService.facturar(payload);
+    const total =
+      Number(respuesta?.total) ||
+      (Array.isArray(respuesta?.afectados) ? respuesta.afectados.length : 0);
 
     facturacionResultado.value = {
       ...(respuesta && typeof respuesta === 'object' ? respuesta : {}),
       total,
+      modo,
+      metodo: payload.metodo || '',
       ids: Array.isArray(respuesta?.ids) ? respuesta.ids : [],
       ids_servicio: Array.isArray(respuesta?.ids_servicio)
         ? respuesta.ids_servicio
         : [],
+      afectados: Array.isArray(respuesta?.afectados)
+        ? respuesta.afectados
+        : [],
+      no_afectados: Array.isArray(respuesta?.no_afectados)
+        ? respuesta.no_afectados
+        : [],
       alertas: Array.isArray(respuesta?.alertas) ? respuesta.alertas : [],
-      desde: respuesta?.desde || datos.desde,
-      hasta: respuesta?.hasta || datos.hasta,
+      desde: esSeleccion ? null : respuesta?.desde || payload.desde,
+      hasta: esSeleccion ? null : respuesta?.hasta || payload.hasta,
     };
     facturarAbierto.value = false;
     facturacionResultadoAbierto.value = true;
@@ -712,6 +844,7 @@ async function exportarServicios({ formato, bloque }) {
       );
       const texto = busqueda.value.trim();
       if (texto) parametros.q = texto;
+      if (!mostrarPlus.value) parametros.incluir_plus = 'false';
 
       const datos = await serviciosService.listar(parametros);
       const items = Array.isArray(datos?.items) ? datos.items : [];
@@ -814,6 +947,7 @@ async function cargarTarifasDv() {
 async function abrirNuevoPlus() {
   if (!puedeCrearPlus.value) return;
 
+  modoPlus.value = 'crear';
   servicioPlusEditando.value = null;
   usuarioPlusNombre.value = '';
   usuarioDestino.value = 'plus';
@@ -832,6 +966,23 @@ async function abrirEditarPlus(fila) {
   if (!usuarios.value.length) await cargarUsuarios();
   if (!tarifasDv.value.length) await cargarTarifasDv();
 
+  modoPlus.value = 'editar';
+  servicioPlusEditando.value = fila;
+  usuarioPlusNombre.value =
+    usuarios.value.find((usuario) => usuario.id === fila.usuario_id)?.nombre ??
+    '';
+  plusAbierto.value = true;
+}
+
+async function abrirDuplicarPlus(fila) {
+  if (!puedeCrearPlus.value || !fila) return;
+
+  usuarioDestino.value = 'plus';
+
+  if (!usuarios.value.length) await cargarUsuarios();
+  if (!tarifasDv.value.length) await cargarTarifasDv();
+
+  modoPlus.value = 'duplicar';
   servicioPlusEditando.value = fila;
   usuarioPlusNombre.value =
     usuarios.value.find((usuario) => usuario.id === fila.usuario_id)?.nombre ??
@@ -857,8 +1008,13 @@ function abrirEditar(fila) {
   formAbierto.value = true;
 }
 
-function abrirDuplicar(fila) {
-  if (!puedeDuplicar.value || !fila || esServicioPlus(fila)) return;
+async function abrirDuplicar(fila) {
+  if (!puedeDuplicar.value || !fila) return;
+
+  if (esServicioPlus(fila)) {
+    await abrirDuplicarPlus(fila);
+    return;
+  }
 
   usuarioDestino.value = 'form';
   modoFormulario.value = 'duplicar';
@@ -871,6 +1027,7 @@ function abrirDuplicar(fila) {
 }
 
 function abrirAcciones() {
+  if (!tieneMenuWorkers.value) return;
   accionesAbierto.value = true;
 }
 
@@ -1192,9 +1349,9 @@ async function guardar(payload) {
 }
 
 /**
- * Guarda un servicio PLUS. El alta usa `POST /servicios/plus` (respuesta
- * envuelta en `{ servicio }`); la edición reutiliza `PATCH /servicios/:id` y
- * reenvía `notas_servicio.es_plus = true`.
+ * Guarda un servicio PLUS. El alta (nueva o duplicada) usa `POST /servicios/plus`
+ * (respuesta envuelta en `{ servicio }`); la edición reutiliza
+ * `PATCH /servicios/:id` y reenvía `notas_servicio.es_plus = true`.
  */
 async function guardarPlus(payload) {
   guardando.value = true;
@@ -1202,7 +1359,7 @@ async function guardarPlus(payload) {
   let idGuardado = '';
 
   try {
-    if (servicioPlusEditando.value) {
+    if (modoPlus.value === 'editar') {
       idGuardado = claveServicio(servicioPlusEditando.value);
       await serviciosService.actualizar(idGuardado, payload);
       toastSuccess(
@@ -1550,7 +1707,7 @@ async function aceptarMesCompleto() {
     title: `¿Aceptar todos los servicios finalizados en ${etiquetaMes(mes)}?`,
     html: `Se aceptarán los servicios finalizados en <strong>${etiquetaMes(
       mes,
-    )}</strong> que aún no tengan aceptación. Los estados ACEPT, ANUL y FACTU se omitirán. El resto de filtros no se aplica a esta acción.`,
+    )}</strong> que aún no tengan aceptación y que, si su propietario lo requiere, tengan el importe validado. Los estados ACEPT, ANUL y FACTU se omitirán. El resto de filtros no se aplica a esta acción.`,
     confirmText: 'Sí, aceptar mes',
     cancelText: 'Cancelar',
     danger: true,
@@ -1564,13 +1721,33 @@ async function aceptarMesCompleto() {
     const resumen = await serviciosService.aceptarMes(mes);
     const aceptados = Number(resumen?.aceptados) || 0;
     const omitidos = Number(resumen?.omitidos) || 0;
+    const detalleOmitidos = Array.isArray(resumen?.detalleOmitidos)
+      ? resumen.detalleOmitidos
+      : [];
+    const sinValidar = detalleOmitidos.filter(
+      (item) =>
+        String(item?.motivo ?? '').toLowerCase() === 'importe_sin_validar',
+    ).length;
+    const otrosOmitidos = Math.max(omitidos - sinValidar, 0);
+    const motivos = [];
+
+    if (otrosOmitidos > 0) {
+      motivos.push(`${otrosOmitidos} por estado o ya aceptado`);
+    }
+    if (sinValidar > 0) {
+      motivos.push(`${sinValidar} por importe sin validar`);
+    }
+
+    const detalleMotivos = motivos.length
+      ? ` (${motivos.join('; ')})`
+      : '';
 
     if (aceptados > 0 && omitidos > 0) {
       toastWarning(
         'Aceptación completada con omisiones',
         `${aceptados} servicio${aceptados === 1 ? '' : 's'} aceptado${
           aceptados === 1 ? '' : 's'
-        }; ${omitidos} omitido${omitidos === 1 ? '' : 's'} por estado o por ya estar aceptado.`,
+        }; ${omitidos} omitido${omitidos === 1 ? '' : 's'}${detalleMotivos}.`,
       );
     } else if (aceptados > 0) {
       toastSuccess(
@@ -1584,7 +1761,10 @@ async function aceptarMesCompleto() {
         'Sin servicios aceptados',
         `${omitidos} servicio${omitidos === 1 ? '' : 's'} omitido${
           omitidos === 1 ? '' : 's'
-        }: ya estaban aceptados o su estado no lo permite.`,
+        }${
+          detalleMotivos ||
+          ': ya estaban aceptados, su estado no lo permite o su importe no está validado.'
+        }`,
       );
     }
 
@@ -1600,6 +1780,160 @@ async function aceptarMesCompleto() {
     } else {
       toastError('No se pudo aceptar el mes', mensaje);
     }
+  } finally {
+    cargando.value = false;
+  }
+}
+
+/** Acepta los servicios seleccionados con las reglas de aceptación mensual. */
+async function aceptarForzadoSeleccionados() {
+  if (!puedeAceptarMes.value) return;
+
+  const ids = [];
+
+  for (const fila of filasSeleccionadas.value) {
+    const id = String(fila?.id_servicio ?? fila?.id ?? '').trim();
+
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+
+  if (ids.length === 0) {
+    toastWarning(
+      'Aceptar servicio (forzado)',
+      'Selecciona al menos un servicio.',
+    );
+    return;
+  }
+
+  if (ids.length > 200) {
+    toastWarning(
+      'Aceptar servicio (forzado)',
+      'Puedes aceptar como máximo 200 servicios a la vez.',
+    );
+    return;
+  }
+
+  const aceptado = await confirm({
+    icon: 'question',
+    title: `¿Aceptar ${ids.length} servicio${ids.length === 1 ? '' : 's'}?`,
+    html: `Se aceptarán los servicios seleccionados que aún no tengan aceptación y que, si su propietario lo requiere, tengan el importe validado. Los estados <strong>ACEPT</strong>, <strong>ANUL</strong> y <strong>FACTU</strong> se omitirán.`,
+    confirmText: 'Sí, aceptar',
+    cancelText: 'Cancelar',
+    danger: true,
+  });
+
+  if (!aceptado) return;
+
+  cargando.value = true;
+
+  try {
+    const resumen = await serviciosService.aceptarSeleccion(ids);
+    const afectados = Array.isArray(resumen?.afectados)
+      ? resumen.afectados
+      : [];
+    const noAfectados = Array.isArray(resumen?.no_afectados)
+      ? resumen.no_afectados
+      : [];
+
+    aceptacionResultado.value = {
+      total: Number(resumen?.total) || ids.length,
+      aceptados: Number(resumen?.aceptados) || afectados.length,
+      omitidos: Number(resumen?.omitidos) || noAfectados.length,
+      afectados,
+      no_afectados: noAfectados,
+    };
+    aceptacionResultadoAbierto.value = true;
+
+    await cargar();
+
+    const claves = afectados
+      .map((item) => String(item?.id_servicio ?? '').trim())
+      .filter(Boolean);
+
+    if (claves.length > 0) darGuiño(claves);
+  } catch (error) {
+    const mensaje =
+      error?.body?.message ||
+      error?.message ||
+      'No se pudieron aceptar los servicios seleccionados.';
+
+    toastError('No se pudo aceptar la selección', mensaje);
+  } finally {
+    cargando.value = false;
+  }
+}
+
+/** Valida los importes de los servicios seleccionados como en el detalle. */
+async function validarImportesSeleccionados() {
+  if (!puedeValidarImportes.value) return;
+
+  const ids = [];
+
+  for (const fila of filasSeleccionadas.value) {
+    const id = String(fila?.id_servicio ?? fila?.id ?? '').trim();
+
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+
+  if (ids.length === 0) {
+    toastWarning('Validar importes', 'Selecciona al menos un servicio.');
+    return;
+  }
+
+  if (ids.length > 200) {
+    toastWarning(
+      'Validar importes',
+      'Puedes validar como máximo 200 servicios a la vez.',
+    );
+    return;
+  }
+
+  const aceptado = await confirm({
+    icon: 'question',
+    title: `¿Validar importes de ${ids.length} servicio${
+      ids.length === 1 ? '' : 's'
+    }?`,
+    html: 'Solo se validarán los servicios seleccionados cuyo propietario tenga un rol que requiera validación de importes y cuyo estado lo permita. Los demás se omitirán.',
+    confirmText: 'Sí, validar',
+    cancelText: 'Cancelar',
+  });
+
+  if (!aceptado) return;
+
+  cargando.value = true;
+
+  try {
+    const resumen = await serviciosService.validarImportesSeleccion(ids);
+    const afectados = Array.isArray(resumen?.afectados)
+      ? resumen.afectados
+      : [];
+    const noAfectados = Array.isArray(resumen?.no_afectados)
+      ? resumen.no_afectados
+      : [];
+
+    validacionResultado.value = {
+      total: Number(resumen?.total) || ids.length,
+      validados: Number(resumen?.validados) || afectados.length,
+      omitidos: Number(resumen?.omitidos) || noAfectados.length,
+      afectados,
+      no_afectados: noAfectados,
+    };
+    validacionResultadoAbierto.value = true;
+
+    await cargar();
+
+    const claves = afectados
+      .map((item) => String(item?.id_servicio ?? '').trim())
+      .filter(Boolean);
+
+    if (claves.length > 0) darGuiño(claves);
+  } catch (error) {
+    const mensaje =
+      error?.body?.message ||
+      error?.message ||
+      'No se pudieron validar los importes seleccionados.';
+
+    toastError('No se pudieron validar los importes', mensaje);
   } finally {
     cargando.value = false;
   }
@@ -1643,6 +1977,18 @@ function abrirDetalle(fila) {
   detalleAbierto.value = true;
 }
 
+watch(
+  () => route.query.q,
+  (valor) => {
+    const texto = String(valor ?? '').trim();
+
+    if (texto === busqueda.value) return;
+
+    busqueda.value = texto;
+    pagina.value = 1;
+  },
+);
+
 watch(busqueda, (valor) => {
   if (temporizadorBusqueda) clearTimeout(temporizadorBusqueda);
 
@@ -1659,12 +2005,6 @@ function actualizarToolbarFlotante() {
   const centinela = toolbarSentinel.value;
 
   if (!centinela) return;
-
-  const encabezado = toolbarHeader.value;
-
-  if (encabezado && encabezado.offsetHeight !== toolbarAltura.value) {
-    toolbarAltura.value = encabezado.offsetHeight;
-  }
 
   const flotante = centinela.getBoundingClientRect().top < 0;
 
@@ -1729,7 +2069,6 @@ onBeforeUnmount(() => {
         aria-hidden="true"
       ></div>
       <div
-        ref="toolbarHeader"
         class="card-header card-no-border pb-0 dv-servicios-toolbar-header"
         :class="{
           'is-floating': toolbarFlotante && !toolbarOculta,
@@ -1754,23 +2093,29 @@ onBeforeUnmount(() => {
           :filtros-aplicados="hayFiltrosAplicados"
           :puede-aceptar-servicios="puedeAceptarServicios"
           :puede-aceptar-mes="puedeAceptarMes"
+          :puede-validar-importes="puedeValidarImportes"
           :mes-seleccionado="filtrosActivos.mes"
           :mostrar-copias="mostrarCopias"
+          :mostrar-plus="mostrarPlus"
           :puede-crear-plus="puedeCrearPlus"
           puede-resumenes
           :puede-facturar="puedeFacturar"
-          :bloquear-acciones="soloPlusSeleccionados"
+          :bloquear-acciones="soloPlusSeleccionados || !tieneMenuWorkers"
           @update:mostrar-copias="cambiarMostrarCopias"
+          @update:mostrar-plus="cambiarMostrarPlus"
           @update:busqueda="busqueda = $event"
           @nuevo="abrirNuevo"
           @nuevo-plus="abrirNuevoPlus"
           @exportar="abrirExportar"
           @resumenes="abrirResumenes"
           @facturar="abrirFacturar"
+          @facturar-seleccion="abrirFacturarSeleccion"
           @aceptar="aceptarSeleccionados"
           @aceptar-mes="aceptarMesCompleto"
+          @aceptar-forzado="aceptarForzadoSeleccionados"
           @anular="anularSeleccionados"
           @acciones="abrirAcciones"
+          @validar-importes="validarImportesSeleccionados"
           @filtros="abrirFiltros"
           @refresh="cargar"
         />
@@ -1795,17 +2140,16 @@ onBeforeUnmount(() => {
           :permisos="permisos"
           :etiquetas="etiquetas"
           :tarifas-usuarios="tarifasUsuarios"
-          :sticky-top="
-            toolbarFlotante && !toolbarOculta ? toolbarAltura : 0
-          "
           :puede-editar="puedeEditar"
           :puede-duplicar="puedeDuplicar"
+          :puede-duplicar-plus="puedeCrearPlus"
           :puede-recuperar="puedeRecuperar"
           :requiere-validacion-importe="requiereValidacionImporte"
           :destacados="filasDestacadas"
           @update:seleccion="seleccion = $event"
           @update:pagina="cambiarPagina"
           @update:limite="cambiarLimite"
+          @paginacion-click="subirAlInicioPagina"
           @editar="abrirEditar"
           @duplicar="abrirDuplicar"
           @recuperar="recuperarServicio"
@@ -1834,6 +2178,9 @@ onBeforeUnmount(() => {
     :usuarios="usuarios"
     :usuarios-loading="usuariosCargando"
     :resultados="resultados"
+    :mostrar-filtro-importe="mostrarFiltroImporte"
+    :mostrar-filtro-valor-real="mostrarFiltroValorReal"
+    :rangos="rangosFiltros"
     @close="filtrosAbiertos = false"
     @apply="aplicarFiltros"
   />
@@ -1844,6 +2191,7 @@ onBeforeUnmount(() => {
     :filtros-aplicados="hayFiltrosAplicados"
     :busqueda="busqueda"
     :mostrar-copias="mostrarCopias"
+    :mostrar-plus="mostrarPlus"
     :exportando="exportando"
     :progreso="exportProgreso"
     :error="exportError"
@@ -1876,6 +2224,8 @@ onBeforeUnmount(() => {
 
   <ServiciosFacturarModal
     v-if="facturarAbierto"
+    :modo="facturarModo"
+    :ids-seleccionados="facturacionIds"
     :usuarios="usuarios"
     :roles-excluir-propietario="facturacionConfig.rolesExcluirPropietario ?? []"
     :cargando="facturando"
@@ -1887,10 +2237,27 @@ onBeforeUnmount(() => {
   <ServiciosFacturacionResultadoModal
     v-if="facturacionResultadoAbierto && facturacionResultado"
     :resultado="facturacionResultado"
+    :modo="facturacionResultado.modo || 'rango'"
+    :metodo-pago="facturacionResultado.metodo || ''"
+    :seleccionados="facturacionSolicitud.seleccionados"
     :desde-texto="fechaApiACorta(facturacionResultado.desde)"
     :hasta-texto="fechaApiACorta(facturacionResultado.hasta)"
     :usuario-label="facturacionUsuarioLabel"
     @close="facturacionResultadoAbierto = false"
+  />
+
+  <ServiciosAceptacionResultadoModal
+    v-if="aceptacionResultadoAbierto && aceptacionResultado"
+    :resultado="aceptacionResultado"
+    :etiquetas-estados="etiquetas.estados"
+    @close="aceptacionResultadoAbierto = false"
+  />
+
+  <ServiciosValidacionResultadoModal
+    v-if="validacionResultadoAbierto && validacionResultado"
+    :resultado="validacionResultado"
+    :etiquetas-estados="etiquetas.estados"
+    @close="validacionResultadoAbierto = false"
   />
 
   <ServicioFormModal
@@ -1915,6 +2282,7 @@ onBeforeUnmount(() => {
   <ServicioPlusModal
     v-if="plusAbierto"
     ref="plusFormRef"
+    :modo="modoPlus"
     :servicio="servicioPlusEditando"
     :guardando="guardando"
     :resultados="resultados"

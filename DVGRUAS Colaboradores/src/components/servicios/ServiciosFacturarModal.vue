@@ -8,11 +8,15 @@ import { compareDates } from '@/composables/useDatepicker';
 import {
   fechaCortaAApi,
   generarNumeroFactura,
+  metodosPagoFacturacion,
+  validarMetodoPago,
   validarNumeroFactura,
 } from '@/config/servicios';
 import { rangoDefectoResumen } from '@/services/serviciosResumen';
 
 const props = defineProps({
+  modo: { type: String, default: 'rango' },
+  idsSeleccionados: { type: Array, default: () => [] },
   usuarios: { type: Array, default: () => [] },
   rolesExcluirPropietario: { type: Array, default: () => [] },
   cargando: { type: Boolean, default: false },
@@ -27,11 +31,25 @@ const borrador = reactive({
   hasta: defecto.hasta,
   usuario: '',
   numero: '',
+  metodo: '',
 });
 
 const errorLocal = ref('');
 const shell = ref(null);
 const cerrarModal = useModalClose(shell, emit);
+
+const esSeleccion = computed(() => props.modo === 'seleccion');
+const metodosPago = computed(() => metodosPagoFacturacion());
+const titulo = computed(() =>
+  esSeleccion.value
+    ? 'Facturar/Pagar servicios seleccionados'
+    : 'Facturar/Pagar por fecha',
+);
+const subtitulo = computed(() =>
+  esSeleccion.value
+    ? 'Pasa a FACTU los servicios seleccionados en estado ACEPT y sin facturar.'
+    : 'Pasa a FACTU los servicios del rango en estado ACEPT y sin facturar.',
+);
 
 const normalizar = (valor) => String(valor ?? '').toUpperCase().trim();
 
@@ -60,30 +78,40 @@ function autogenerarNumero() {
 function generar() {
   errorLocal.value = '';
 
-  if (!borrador.desde || !borrador.hasta) {
-    errorLocal.value = 'Introduce las dos fechas (dd-mm-yyyy).';
-    return;
-  }
+  let desde = '';
+  let hasta = '';
 
-  const desde = fechaCortaAApi(borrador.desde);
-  const hasta = fechaCortaAApi(borrador.hasta);
+  if (esSeleccion.value) {
+    if (props.idsSeleccionados.length === 0) {
+      errorLocal.value = 'Selecciona al menos un servicio.';
+      return;
+    }
+  } else {
+    if (!borrador.desde || !borrador.hasta) {
+      errorLocal.value = 'Introduce las dos fechas (dd-mm-yyyy).';
+      return;
+    }
 
-  if (!desde || !hasta) {
-    errorLocal.value = 'Introduce dos fechas válidas (dd-mm-yyyy).';
-    return;
-  }
+    desde = fechaCortaAApi(borrador.desde);
+    hasta = fechaCortaAApi(borrador.hasta);
 
-  const diferencia = compareDates(borrador.desde, borrador.hasta);
+    if (!desde || !hasta) {
+      errorLocal.value = 'Introduce dos fechas válidas (dd-mm-yyyy).';
+      return;
+    }
 
-  if (diferencia === null) {
-    errorLocal.value = 'Introduce dos fechas válidas (dd-mm-yyyy).';
-    return;
-  }
+    const diferencia = compareDates(borrador.desde, borrador.hasta);
 
-  if (diferencia > 0) {
-    errorLocal.value =
-      'La fecha fin hasta no puede ser anterior a la fecha fin desde.';
-    return;
+    if (diferencia === null) {
+      errorLocal.value = 'Introduce dos fechas válidas (dd-mm-yyyy).';
+      return;
+    }
+
+    if (diferencia > 0) {
+      errorLocal.value =
+        'La fecha fin hasta no puede ser anterior a la fecha fin desde.';
+      return;
+    }
   }
 
   const numero = validarNumeroFactura(borrador.numero);
@@ -93,11 +121,30 @@ function generar() {
     return;
   }
 
+  const metodo = validarMetodoPago(borrador.metodo, metodosPago.value);
+
+  if (!metodo.ok) {
+    errorLocal.value = metodo.mensaje;
+    return;
+  }
+
+  if (esSeleccion.value) {
+    emit('generar', {
+      modo: 'seleccion',
+      ids_servicio: [...props.idsSeleccionados],
+      numero_factura: numero.valor,
+      metodo: metodo.valor,
+    });
+    return;
+  }
+
   emit('generar', {
+    modo: 'rango',
     desde,
     hasta,
     usuario: borrador.usuario || '',
     numero_factura: numero.valor,
+    metodo: metodo.valor,
   });
 }
 </script>
@@ -105,48 +152,60 @@ function generar() {
 <template>
   <ModalShell
     ref="shell"
-    title="Facturar servicios"
-    subtitle="Pasa a FACTU los servicios del rango en estado ACEPT y sin facturar."
+    :title="titulo"
+    :subtitle="subtitulo"
     size="md"
     :busy="props.cargando"
     @close="emit('close')"
   >
     <form class="row g-3" @submit.prevent="generar">
-      <div class="col-md-6">
-        <DatepickerInput
-          id="dv-facturar-desde"
-          v-model="borrador.desde"
-          label="Fecha fin desde *"
-          :disabled="props.cargando"
-        />
-      </div>
-
-      <div class="col-md-6">
-        <DatepickerInput
-          id="dv-facturar-hasta"
-          v-model="borrador.hasta"
-          label="Fecha fin hasta *"
-          :disabled="props.cargando"
-        />
-      </div>
-
-      <div class="col-12">
-        <div class="form-group">
-          <label class="col-form-label" for="dv-facturar-usuario">
-            Usuario
-          </label>
-          <Select2Input
-            id="dv-facturar-usuario"
-            v-model="borrador.usuario"
-            :options="usuariosOpciones"
-            placeholder="Todos los usuarios"
-            :disabled="props.cargando"
-          />
-          <small class="form-text text-muted">
-            Solo se muestran usuarios que no son ADMIN.
-          </small>
+      <div v-if="esSeleccion" class="col-12">
+        <div class="alert alert-info mb-0" role="status">
+          <strong>{{ props.idsSeleccionados.length }}</strong>
+          servicio{{ props.idsSeleccionados.length === 1 ? '' : 's' }}
+          seleccionado{{ props.idsSeleccionados.length === 1 ? '' : 's' }}. Solo
+          se facturarán/pagarán los que estén en estado <strong>ACEPT</strong>,
+          sin facturar y con propietario facturable.
         </div>
       </div>
+
+      <template v-if="!esSeleccion">
+        <div class="col-md-6">
+          <DatepickerInput
+            id="dv-facturar-desde"
+            v-model="borrador.desde"
+            label="Fecha fin desde *"
+            :disabled="props.cargando"
+          />
+        </div>
+
+        <div class="col-md-6">
+          <DatepickerInput
+            id="dv-facturar-hasta"
+            v-model="borrador.hasta"
+            label="Fecha fin hasta *"
+            :disabled="props.cargando"
+          />
+        </div>
+
+        <div class="col-12">
+          <div class="form-group">
+            <label class="col-form-label" for="dv-facturar-usuario">
+              Usuario
+            </label>
+            <Select2Input
+              id="dv-facturar-usuario"
+              v-model="borrador.usuario"
+              :options="usuariosOpciones"
+              placeholder="Todos los usuarios"
+              :disabled="props.cargando"
+            />
+            <small class="form-text text-muted">
+              Solo se muestran usuarios que no son ADMIN.
+            </small>
+          </div>
+        </div>
+      </template>
 
       <div class="col-12">
         <div class="form-group">
@@ -176,6 +235,33 @@ function generar() {
               <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
             </button>
           </div>
+          <small class="form-text text-muted">
+            Solo letras, números y - _ / .
+          </small>
+        </div>
+      </div>
+
+      <div class="col-12">
+        <div class="form-group">
+          <label class="col-form-label" for="dv-facturar-metodo">
+            Método de pago *
+          </label>
+          <select
+            id="dv-facturar-metodo"
+            v-model="borrador.metodo"
+            class="form-select"
+            :disabled="props.cargando"
+            required
+          >
+            <option value="" disabled>Selecciona un método de pago</option>
+            <option
+              v-for="metodo in metodosPago"
+              :key="metodo"
+              :value="metodo"
+            >
+              {{ metodo }}
+            </option>
+          </select>
           <small class="form-text text-muted">
             Se guarda en la sección Pagos de cada servicio.
           </small>
@@ -213,7 +299,7 @@ function generar() {
             class="fa-solid fa-file-invoice-dollar me-2"
             aria-hidden="true"
           ></i>
-          Facturar
+          Facturar/Pagar
         </button>
       </div>
     </form>

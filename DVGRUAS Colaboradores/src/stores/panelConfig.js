@@ -45,6 +45,10 @@ export function usePanelConfig() {
           ? remoto.distribucion.colores
           : local.distribucion?.colores ?? [],
       },
+      serviciosPorCliente: {
+        ...(local.serviciosPorCliente ?? {}),
+        ...(remoto.serviciosPorCliente ?? {}),
+      },
     };
   });
 

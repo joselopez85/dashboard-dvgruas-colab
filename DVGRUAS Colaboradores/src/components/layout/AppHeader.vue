@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import HeaderUserMenu from "./HeaderUserMenu.vue";
+import { serviciosService } from "@/services/api";
 import { useAuth } from "@/stores/auth";
 
 const emit = defineEmits(["toggle-sidebar"]);
@@ -12,6 +13,15 @@ const userMenuOpen = ref(false);
 const userMenuRef = ref(null);
 const isDark = ref(false);
 
+const searchRef = ref(null);
+const searchQuery = ref("");
+const suggestions = ref([]);
+const suggestionsOpen = ref(false);
+const loadingSuggestions = ref(false);
+const activeSuggestion = ref(-1);
+let suggestionsTimer = null;
+let suggestionsRequest = 0;
+
 function toggleUserMenu() {
   userMenuOpen.value = !userMenuOpen.value;
 }
@@ -19,6 +29,144 @@ function toggleUserMenu() {
 function onDocumentClick(event) {
   if (userMenuRef.value && !userMenuRef.value.contains(event.target)) {
     userMenuOpen.value = false;
+  }
+
+  if (searchRef.value && !searchRef.value.contains(event.target)) {
+    closeSuggestions();
+  }
+}
+
+function closeSuggestions() {
+  suggestionsOpen.value = false;
+  activeSuggestion.value = -1;
+}
+
+function clearSuggestionsTimer() {
+  if (suggestionsTimer) {
+    clearTimeout(suggestionsTimer);
+    suggestionsTimer = null;
+  }
+}
+
+function onSearchInput() {
+  clearSuggestionsTimer();
+  activeSuggestion.value = -1;
+
+  const texto = searchQuery.value.trim();
+
+  if (!texto) {
+    suggestionsRequest += 1;
+    suggestions.value = [];
+    loadingSuggestions.value = false;
+    closeSuggestions();
+    return;
+  }
+
+  loadingSuggestions.value = true;
+  suggestionsOpen.value = true;
+  suggestionsTimer = setTimeout(() => loadSuggestions(texto), 250);
+}
+
+async function loadSuggestions(texto) {
+  const numero = ++suggestionsRequest;
+  const consulta = String(texto ?? "").trim();
+
+  if (!consulta) return;
+
+  try {
+    const datos = await serviciosService.sugerencias(consulta, 8);
+
+    if (numero !== suggestionsRequest || consulta !== searchQuery.value.trim()) {
+      return;
+    }
+
+    suggestions.value = Array.isArray(datos) ? datos : [];
+    suggestionsOpen.value = true;
+  } catch {
+    if (numero === suggestionsRequest) {
+      suggestions.value = [];
+      suggestionsOpen.value = true;
+    }
+  } finally {
+    if (numero === suggestionsRequest) loadingSuggestions.value = false;
+  }
+}
+
+function onSearchFocus() {
+  if (!searchQuery.value.trim()) return;
+
+  suggestionsOpen.value = true;
+
+  if (!suggestions.value.length && !loadingSuggestions.value) {
+    onSearchInput();
+  }
+}
+
+function goToSearch(texto) {
+  const termino = String(texto ?? "").trim();
+
+  if (!termino) return;
+
+  closeSuggestions();
+  router.push({ path: "/buscar", query: { q: termino } });
+}
+
+function goToSuggestion(item) {
+  const termino = String(
+    item?.expediente || item?.matricula || item?.cliente || searchQuery.value,
+  ).trim();
+
+  if (!termino) return;
+
+  searchQuery.value = termino;
+  goToSearch(termino);
+}
+
+function onSearchKeydown(event) {
+  if (event.key === "Escape") {
+    closeSuggestions();
+    return;
+  }
+
+  if (!suggestions.value.length) {
+    if (event.key === "ArrowDown" && searchQuery.value.trim()) {
+      event.preventDefault();
+      suggestionsOpen.value = true;
+    }
+    return;
+  }
+
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    suggestionsOpen.value = true;
+    activeSuggestion.value =
+      (activeSuggestion.value + 1) % suggestions.value.length;
+    return;
+  }
+
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    suggestionsOpen.value = true;
+    activeSuggestion.value =
+      activeSuggestion.value <= 0
+        ? suggestions.value.length - 1
+        : activeSuggestion.value - 1;
+    return;
+  }
+
+  if (event.key === "Enter") {
+    event.preventDefault();
+
+    if (
+      suggestionsOpen.value &&
+      activeSuggestion.value >= 0 &&
+      suggestions.value[activeSuggestion.value]
+    ) {
+      goToSuggestion(suggestions.value[activeSuggestion.value]);
+      return;
+    }
+
+    goToSearch(searchQuery.value);
   }
 }
 
@@ -46,6 +194,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearSuggestionsTimer();
+  suggestionsRequest += 1;
   document.removeEventListener("click", onDocumentClick);
 });
 </script>
@@ -79,18 +229,83 @@ onBeforeUnmount(() => {
 
     <div class="page-main-header col">
       <div class="header-left">
-        <div class="form-group-header d-lg-block d-none">
-          <div class="Typeahead Typeahead--twitterUsers">
+        <div
+          ref="searchRef"
+          class="form-group-header d-lg-block d-none dv-header-search"
+        >
+          <form
+            class="Typeahead Typeahead--twitterUsers mb-0"
+            role="search"
+            @submit.prevent="goToSearch(searchQuery)"
+          >
             <div class="u-posRelative d-flex align-items-center">
               <input
+                v-model="searchQuery"
                 class="demo-input py-0 Typeahead-input form-control-plaintext w-100"
                 type="text"
-                placeholder="Buscar expediente, cliente..."
+                placeholder="Buscar expediente, cliente o matrícula..."
                 name="q"
+                autocomplete="off"
+                role="combobox"
+                aria-label="Buscar servicios por expediente, cliente o matrícula"
+                aria-autocomplete="list"
+                aria-controls="dv-header-search-suggestions"
+                :aria-expanded="
+                  suggestionsOpen && Boolean(searchQuery.trim())
+                "
+                @input="onSearchInput"
+                @focus="onSearchFocus"
+                @keydown="onSearchKeydown"
               />
-              <i class="search-bg iconly-Search icli"></i>
+              <button
+                class="dv-header-search__submit"
+                type="submit"
+                title="Buscar"
+                aria-label="Buscar"
+              >
+                <i class="search-bg iconly-Search icli" aria-hidden="true"></i>
+              </button>
+
+              <div
+                v-if="suggestionsOpen && searchQuery.trim()"
+                id="dv-header-search-suggestions"
+                class="dv-header-search__dropdown"
+                role="listbox"
+              >
+                <div
+                  v-if="loadingSuggestions"
+                  class="dv-header-search__state"
+                >
+                  Buscando...
+                </div>
+
+                <template v-else-if="suggestions.length">
+                  <button
+                    v-for="(item, indice) in suggestions"
+                    :key="item.id_servicio || item.id || indice"
+                    class="dv-header-search__item"
+                    :class="{ 'is-active': indice === activeSuggestion }"
+                    type="button"
+                    role="option"
+                    :aria-selected="indice === activeSuggestion"
+                    @mouseenter="activeSuggestion = indice"
+                    @click="goToSuggestion(item)"
+                  >
+                    <span class="dv-header-search__expediente">
+                      {{ item.expediente || item.matricula || "—" }}
+                    </span>
+                    <span class="dv-header-search__meta">
+                      {{ item.cliente || "—" }} · {{ item.matricula || "—" }}
+                    </span>
+                  </button>
+                </template>
+
+                <div v-else class="dv-header-search__state">
+                  Sin resultados
+                </div>
+              </div>
             </div>
-          </div>
+          </form>
         </div>
       </div>
 

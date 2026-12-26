@@ -104,7 +104,7 @@ export function esResumenValido(datos) {
   return Boolean(datos?.totales && Array.isArray(datos.porTipo));
 }
 
-/** Filas de la tabla resumen (Detalle / Cantidad / Valor). */
+/** Filas de la tabla resumen (Detalle / Servicios / Cantidad total / Valor). */
 export function filasResumen(totales = {}) {
   const efectivos = totales.efectivos ?? {};
   const anulados = totales.anulados ?? {};
@@ -119,21 +119,25 @@ export function filasResumen(totales = {}) {
   return [
     {
       detalle: 'Servicios efectivos',
+      servicios: Number(efectivos.servicios) || 0,
       cantidad: Number(efectivos.cantidad) || 0,
       valor: Number(efectivos.valor) || 0,
     },
     {
       detalle: 'Servicios anulados',
+      servicios: Number(anulados.servicios) || 0,
       cantidad: Number(anulados.cantidad) || 0,
       valor: null,
     },
     {
       detalle: 'Servicios PLUS',
+      servicios: Number(plus.servicios) || 0,
       cantidad: Number(plus.cantidad) || 0,
       valor: Number(plus.valor) || 0,
     },
     {
       detalle: 'Total de servicios',
+      servicios: Number(total.servicios) || 0,
       cantidad: Number(total.cantidad) || 0,
       valor: valorTotal,
     },
@@ -159,6 +163,7 @@ export function filasPorTipo({
     const tipo = String(fila?.tipo ?? '(sin tipo)');
     mapa.set(tipo, {
       tipo,
+      servicios: Number(fila?.servicios) || 0,
       cantidad: Number(fila?.cantidad) || 0,
       valor: Number(fila?.valor) || 0,
     });
@@ -179,24 +184,28 @@ export function filasPorTipo({
 
     return {
       detalle: nombre ? `${tipo} - ${nombre}` : tipo,
+      servicios: datos?.servicios ?? 0,
       cantidad: datos?.cantidad ?? 0,
       valor: datos?.valor ?? 0,
     };
   });
 
   if (incluirOtros) {
+    let servicios = 0;
     let cantidad = 0;
     let valor = 0;
 
     mapa.forEach((datos, tipo) => {
       if (usados.has(tipo)) return;
+      servicios += datos.servicios;
       cantidad += datos.cantidad;
       valor += datos.valor;
     });
 
-    if (cantidad > 0) {
+    if (servicios > 0 || cantidad !== 0) {
       filas.push({
         detalle: 'Otros tipos',
+        servicios,
         cantidad,
         valor,
       });
@@ -227,12 +236,18 @@ export async function descargarResumenXlsx({ desde, hasta, filas = [], tipos = [
 
   const cabecera = () => [
     { value: 'Detalle', fontWeight: 'bold' },
-    { value: 'Cantidad', fontWeight: 'bold' },
+    { value: 'Servicios', fontWeight: 'bold' },
+    { value: 'Cantidad total', fontWeight: 'bold' },
     { value: 'Valor', fontWeight: 'bold' },
   ];
 
   const fila = (item) => [
     { value: item?.detalle ?? '' },
+    {
+      value: Number(item?.servicios) || 0,
+      type: Number,
+      format: '#,##0',
+    },
     {
       value: Number(item?.cantidad) || 0,
       type: Number,
@@ -245,7 +260,12 @@ export async function descargarResumenXlsx({ desde, hasta, filas = [], tipos = [
 
   const datos = (lista) => [cabecera(), ...lista.map(fila)];
 
-  const columnas = [{ width: 28 }, { width: 12 }, { width: 16 }];
+  const columnas = [
+    { width: 28 },
+    { width: 10 },
+    { width: 14 },
+    { width: 16 },
+  ];
 
   const blob = await writeExcelFile([
     {

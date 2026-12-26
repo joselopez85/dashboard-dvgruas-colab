@@ -105,7 +105,9 @@ onBeforeUnmount(() => {
                   <slot name="subtitle">{{ subtitle }}</slot>
                 </small>
               </div>
-              <div class="d-flex align-items-center gap-2 ms-auto">
+              <div
+                class="dv-modal-header-actions d-flex align-items-center gap-2 ms-auto"
+              >
                 <slot name="header-actions" />
                 <button
                   class="btn-close"

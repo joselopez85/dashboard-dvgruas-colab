@@ -8,6 +8,7 @@ const props = defineProps({
   filtrosAplicados: { type: Boolean, default: false },
   busqueda: { type: String, default: '' },
   mostrarCopias: { type: Boolean, default: true },
+  mostrarPlus: { type: Boolean, default: true },
   exportando: { type: Boolean, default: false },
   progreso: {
     type: Object,
@@ -102,6 +103,9 @@ function exportar() {
       <p class="text-muted small mb-3">{{ resumenFiltros }}</p>
       <p v-if="!mostrarCopias" class="text-muted small mb-3">
         No se incluirán las copias de coordinador.
+      </p>
+      <p v-if="!mostrarPlus" class="text-muted small mb-3">
+        No se incluirán los servicios PLUS.
       </p>
 
       <div v-if="totalBloques > 1" class="alert alert-warning" role="alert">
@@ -212,7 +216,7 @@ function exportar() {
 
       <p class="text-muted small mb-0 mt-3">
         Los importes ocultos por tarifa o pendientes de validar se exportan
-        como «—».
+        como «—». Las columnas de facturación sin dato se exportan como «─».
       </p>
     </div>
 

@@ -261,6 +261,15 @@ export const catalogosService = {
     return apiRequest('/catalogos/tarifas-dv');
   },
 
+  /**
+   * GET /catalogos/tarifas-tipo
+   * Tipos de tarifa de usuario (`cod` y `descripcion`). Accesible con
+   * `crud_tarifas`, `crud_usuarios` o `menu_access` con `users`.
+   */
+  tarifasTipo() {
+    return apiRequest('/catalogos/tarifas-tipo');
+  },
+
   /** GET /catalogos/tipos-vehiculos */
   tiposVehiculos() {
     return apiRequest('/catalogos/tipos-vehiculos');
@@ -294,6 +303,7 @@ export const serviciosService = {
    * @param {{
    *   pagina?: number,
    *   limite?: number,
+   *   q?: string,
    *   cliente?: string,
    *   plataforma?: string,
    *   expediente?: string,
@@ -305,6 +315,10 @@ export const serviciosService = {
    *   mes?: string,
    *   desde?: string,
    *   hasta?: string,
+   *   importe_min?: number,
+   *   importe_max?: number,
+   *   valor_real_min?: number,
+   *   valor_real_max?: number,
    * }} filtros
    * @param {AbortSignal} [signal]
    */
@@ -312,6 +326,18 @@ export const serviciosService = {
     const params = new URLSearchParams();
     appendQuery(params, filtros);
     return apiRequest(`/servicios?${params}`, { signal });
+  },
+
+  /**
+   * GET /servicios/sugerencias
+   * Sugerencias ligeras del buscador de la cabecera.
+   * @param {string} q Texto a buscar (expediente, cliente o matrícula).
+   * @param {number} [limite]
+   */
+  sugerencias(q = '', limite = 8) {
+    const params = new URLSearchParams();
+    appendQuery(params, { q, limite });
+    return apiRequest(`/servicios/sugerencias?${params}`);
   },
 
   /**
@@ -395,9 +421,18 @@ export const serviciosService = {
 
   /**
    * POST /servicios/facturar
-   * Pasa a FACTU los servicios del rango (o el id indicado) que cumplan las
-   * condiciones y guarda el número de factura/pago.
-   * @param {{desde: string, hasta: string, usuario?: string, numero_factura: string}} datos
+   * Pasa a FACTU los servicios del rango, del id indicado o de la selección
+   * (`ids_servicio`) que cumplan las condiciones y guarda el número y método
+   * de factura/pago.
+   * @param {{
+   *   desde?: string,
+   *   hasta?: string,
+   *   usuario?: string,
+   *   id_servicio?: string|number,
+   *   ids_servicio?: string[],
+   *   numero_factura: string,
+   *   metodo?: string,
+   * }} datos
    */
   facturar(datos = {}) {
     return apiRequest('/servicios/facturar', {
@@ -425,6 +460,18 @@ export const serviciosService = {
     });
   },
 
+  /**
+   * POST /servicios/aceptar-servicios
+   * Acepta los servicios seleccionados con las mismas reglas que aceptar-mes.
+   * @param {string[]} idsServicio `id_servicio` seleccionados (1–200, únicos).
+   */
+  aceptarSeleccion(idsServicio = []) {
+    return apiRequest('/servicios/aceptar-servicios', {
+      method: 'POST',
+      body: { ids_servicio: idsServicio },
+    });
+  },
+
   /** POST /servicios/:id/aceptar */
   aceptar(id) {
     return apiRequest(
@@ -449,6 +496,19 @@ export const serviciosService = {
     );
   },
 
+  /**
+   * POST /servicios/validar-importes
+   * Valida los importes de los servicios seleccionados con las reglas del
+   * detalle (rol del propietario, estado y no validado).
+   * @param {string[]} idsServicio `id_servicio` seleccionados (1–200, únicos).
+   */
+  validarImportesSeleccion(idsServicio = []) {
+    return apiRequest('/servicios/validar-importes', {
+      method: 'POST',
+      body: { ids_servicio: idsServicio },
+    });
+  },
+
   /** POST /servicios/tarificar-kms */
   tarificarKms(id, kmsTarifa, kmsManual) {
     return apiRequest('/servicios/tarificar-kms', {
@@ -466,6 +526,50 @@ export const serviciosService = {
     const params = new URLSearchParams();
     appendQuery(params, { expediente, plataforma });
     return apiRequest(`/servicios/origen?${params}`);
+  },
+};
+
+export const usuariosService = {
+  /** GET /usuarios */
+  listar() {
+    return apiRequest('/usuarios');
+  },
+
+  /** GET /usuarios/remotos/:plataforma (efiweb | invesfleet) */
+  remotos(plataforma) {
+    return apiRequest(`/usuarios/remotos/${encodeURIComponent(plataforma)}`);
+  },
+
+  /** GET /usuarios/:id (por id_us_interno) */
+  obtener(idUsInterno) {
+    return apiRequest(`/usuarios/${encodeURIComponent(idUsInterno)}`);
+  },
+
+  /** POST /usuarios */
+  crear(datos = {}) {
+    return apiRequest('/usuarios', {
+      method: 'POST',
+      body: datos,
+    });
+  },
+
+  /** PATCH /usuarios/:id (por id_us_interno) */
+  actualizar(idUsInterno, cambios = {}) {
+    return apiRequest(`/usuarios/${encodeURIComponent(idUsInterno)}`, {
+      method: 'PATCH',
+      body: cambios,
+    });
+  },
+
+  /**
+   * POST /usuarios/:id/reset-password
+   * Elimina la contraseña y revoca las sesiones del usuario.
+   */
+  restablecerPassword(idUsInterno) {
+    return apiRequest(
+      `/usuarios/${encodeURIComponent(idUsInterno)}/reset-password`,
+      { method: 'POST', body: {} },
+    );
   },
 };
 
@@ -491,6 +595,50 @@ export const dashboardService = {
   },
 };
 
+export const schedulerService = {
+  /** GET /scheduler */
+  obtener() {
+    return apiRequest('/scheduler');
+  },
+
+  /** GET /scheduler/estado */
+  estado() {
+    return apiRequest('/scheduler/estado');
+  },
+
+  /** PUT /scheduler/config */
+  guardarConfig(config) {
+    return apiRequest('/scheduler/config', {
+      method: 'PUT',
+      body: config,
+    });
+  },
+
+  /** POST /scheduler/iniciar */
+  iniciar() {
+    return apiRequest('/scheduler/iniciar', {
+      method: 'POST',
+      body: {},
+    });
+  },
+
+  /** POST /scheduler/detener */
+  detener() {
+    return apiRequest('/scheduler/detener', {
+      method: 'POST',
+      body: {},
+    });
+  },
+
+  /** POST /scheduler/reiniciar */
+  reiniciar() {
+    return apiRequest('/scheduler/reiniciar', {
+      method: 'POST',
+      body: {},
+    });
+  },
+};
+
 export const jobsService = {
   /**
    * POST /jobs
@@ -503,6 +651,41 @@ export const jobsService = {
   /** GET /jobs/:id */
   get(id) {
     return apiRequest(`/jobs/${id}`);
+  },
+
+  /**
+   * GET /jobs/registros
+   * Historial paginado de `dashboard_jobs` (sin `salida`) con filtros por tipo,
+   * estado y rango de fechas sobre `inicio`.
+   * @param {{
+   *   pagina?: number,
+   *   limite?: number,
+   *   tipo?: string,
+   *   estado?: string,
+   *   desde?: string,
+   *   hasta?: string,
+   * }} filtros
+   */
+  registros(filtros = {}) {
+    const params = new URLSearchParams();
+    appendQuery(params, filtros);
+    const suffix = params.toString() ? `?${params}` : '';
+    return apiRequest(`/jobs/registros${suffix}`);
+  },
+
+  /** DELETE /jobs/:id (solo ADMIN; jobs terminales) */
+  eliminar(id) {
+    return apiRequest(`/jobs/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /** POST /jobs/eliminar (solo ADMIN; jobs terminales) */
+  eliminarSeleccionados(ids = []) {
+    return apiRequest('/jobs/eliminar', {
+      method: 'POST',
+      body: { ids },
+    });
   },
 
   /** POST /jobs/:id/cancelar */

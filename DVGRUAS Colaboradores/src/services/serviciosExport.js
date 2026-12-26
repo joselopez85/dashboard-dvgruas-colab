@@ -19,6 +19,19 @@ const COLUMNAS_BASE = [
   { key: 'id_interno', label: 'Id. interno', width: 38 },
   { key: 'cliente', label: 'Cliente', width: 24 },
   { key: 'matricula', label: 'Matrícula', width: 14 },
+  { key: 'tipo_vhc', label: 'Tipo VHC', width: 18 },
+  {
+    key: 'recogida_localidad',
+    label: 'Localidad recogida',
+    width: 22,
+  },
+  {
+    key: 'recogida_provincia',
+    label: 'Provincia recogida',
+    width: 20,
+  },
+  { key: 'destino_localidad', label: 'Localidad destino', width: 22 },
+  { key: 'destino_provincia', label: 'Provincia destino', width: 20 },
   { key: 'usuario', label: 'Usuario', width: 12 },
   { key: 'nombre_usuario', label: 'Nombre usuario', width: 28 },
   { key: 'resultado', label: 'Resultado', width: 26 },
@@ -33,6 +46,13 @@ const COLUMNAS_BASE = [
 const COLUMNAS_FINALES = [
   { key: 'tarifa', label: 'Tarifa', width: 12 },
   { key: 'tipo', label: 'Tipo', width: 10 },
+];
+
+const COLUMNAS_FACTURACION = [
+  { key: 'en_factura', label: 'En factura', width: 12 },
+  { key: 'num_factura_pago', label: 'Num. factura/pago', width: 22 },
+  { key: 'fecha_facturacion', label: 'Fecha facturación', width: 20 },
+  { key: 'metodo_pago', label: 'Método de pago', width: 20 },
 ];
 
 /**
@@ -51,7 +71,40 @@ export function columnasExportacion(permisos = {}) {
     });
   }
 
-  return [...columnas, ...COLUMNAS_FINALES];
+  return [...columnas, ...COLUMNAS_FINALES, ...COLUMNAS_FACTURACION];
+}
+
+/** `true` si el servicio no tiene un objeto `facturacion` válido. */
+function facturacionDeFila(fila) {
+  const facturacion = fila?.otros_parametros?.facturacion;
+
+  return facturacion &&
+    typeof facturacion === 'object' &&
+    !Array.isArray(facturacion)
+    ? facturacion
+    : null;
+}
+
+/** Texto de facturación o `─` si no existe/está vacío. */
+function textoFacturacion(valor) {
+  const texto = String(valor ?? '').trim();
+
+  return texto || '─';
+}
+
+/** Fecha de facturación en `dd-mm-yyyy HH:mm:ss` o `─` si no existe. */
+function fechaFacturacion(valor) {
+  const texto = String(valor ?? '').trim();
+
+  return texto ? formatearFechaApi(texto) : '─';
+}
+
+/** Valor de `en_factura`: Sí / No / ─ si null o ausente. */
+function valorEnFactura(valor) {
+  if (valor === true) return 'Sí';
+  if (valor === false) return 'No';
+
+  return '─';
 }
 
 /**
@@ -89,6 +142,7 @@ export function construirFilasExportacion(filas = [], contexto = {}) {
     const valorFijoOculto = oculto('VALOR FIJO');
     const kmsOculto = oculto('KMS/VALOR');
     const columnaImporte = permisos.valorCol || 'valor_servicio';
+    const facturacion = facturacionDeFila(fila);
     const tipo = esCopiaCoordinador(fila)
       ? 'COPIA'
       : esServicioPlus(fila)
@@ -100,6 +154,11 @@ export function construirFilasExportacion(filas = [], contexto = {}) {
       id_interno: fila?.id_interno ?? '',
       cliente: fila?.cliente ?? fila?.nombre_cliente ?? '',
       matricula: fila?.matricula ?? '',
+      tipo_vhc: etiqueta(etiquetas?.vehiculos, fila?.tipo_vhc),
+      recogida_localidad: fila?.recogida_localidad ?? '',
+      recogida_provincia: fila?.recogida_provincia ?? '',
+      destino_localidad: fila?.destino_localidad ?? '',
+      destino_provincia: fila?.destino_provincia ?? '',
       usuario: fila?.usuario_id ?? '',
       nombre_usuario:
         etiquetas?.usuarios?.[fila?.usuario_id] ?? '',
@@ -121,6 +180,16 @@ export function construirFilasExportacion(filas = [], contexto = {}) {
         : Number(fila?.[columnaImporte] ?? 0),
       tarifa: fila?.dnf || '—',
       tipo,
+      en_factura: valorEnFactura(fila?.en_factura),
+      num_factura_pago: facturacion
+        ? textoFacturacion(facturacion.numero)
+        : '─',
+      fecha_facturacion: facturacion
+        ? fechaFacturacion(facturacion.fecha)
+        : '─',
+      metodo_pago: facturacion
+        ? textoFacturacion(facturacion.metodo)
+        : '─',
     };
   });
 }

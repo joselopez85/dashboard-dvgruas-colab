@@ -79,6 +79,12 @@ function cantidad(valor) {
   }).format(Number(valor) || 0);
 }
 
+function entero(valor) {
+  return new Intl.NumberFormat("es-ES", {
+    maximumFractionDigits: 0,
+  }).format(Number(valor) || 0);
+}
+
 async function exportar() {
   if (exportando.value) return;
 
@@ -124,13 +130,15 @@ async function exportar() {
             <thead>
               <tr>
                 <th>Detalle</th>
-                <th class="text-end">Cantidad</th>
+                <th class="text-end">Servicios</th>
+                <th class="text-end">Cantidad total</th>
                 <th class="text-end">Valor</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="fila in totales" :key="fila.detalle">
                 <td class="f-w-600">{{ fila.detalle }}</td>
+                <td class="text-end">{{ entero(fila.servicios) }}</td>
                 <td class="text-end">{{ cantidad(fila.cantidad) }}</td>
                 <td class="text-end">{{ importe(fila.valor) }}</td>
               </tr>
@@ -154,13 +162,15 @@ async function exportar() {
             <thead>
               <tr>
                 <th>Detalle</th>
-                <th class="text-end">Cantidad</th>
+                <th class="text-end">Servicios</th>
+                <th class="text-end">Cantidad total</th>
                 <th class="text-end">Valor</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="fila in tipos" :key="fila.detalle">
                 <td class="f-w-600">{{ fila.detalle }}</td>
+                <td class="text-end">{{ entero(fila.servicios) }}</td>
                 <td class="text-end">{{ cantidad(fila.cantidad) }}</td>
                 <td class="text-end">{{ importe(fila.valor) }}</td>
               </tr>

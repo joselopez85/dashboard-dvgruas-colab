@@ -560,6 +560,53 @@ export function generarNumeroFactura() {
 }
 
 /**
+ * Métodos de pago configurados en `config.servicios.facturacion.metodosPago`.
+ * @returns {string[]}
+ */
+export function metodosPagoFacturacion() {
+  const lista = appConfig.servicios?.facturacion?.metodosPago;
+
+  if (!Array.isArray(lista)) return [];
+
+  return lista
+    .map((metodo) => String(metodo ?? '').trim())
+    .filter(Boolean);
+}
+
+/**
+ * Valida el método de pago contra la lista permitida.
+ * @param {*} valor
+ * @param {string[]} [permitidos]
+ * @returns {{ok: boolean, valor?: string, mensaje?: string}}
+ */
+export function validarMetodoPago(
+  valor,
+  permitidos = metodosPagoFacturacion(),
+) {
+  const texto = String(valor ?? '').trim();
+
+  if (!texto) {
+    return {
+      ok: false,
+      mensaje: 'Selecciona un método de pago.',
+    };
+  }
+
+  const lista = (Array.isArray(permitidos) ? permitidos : []).map((metodo) =>
+    String(metodo ?? '').trim(),
+  );
+
+  if (!lista.includes(texto)) {
+    return {
+      ok: false,
+      mensaje: 'Selecciona un método de pago válido.',
+    };
+  }
+
+  return { ok: true, valor: texto };
+}
+
+/**
  * Valida el número de factura/pago: obligatorio, longitud máxima y solo
  * letras, números y `- _ / .` (sin HTML ni JavaScript).
  * @param {*} valor
@@ -612,6 +659,13 @@ export function numeroFacturaDeServicio(servicio) {
   const numero = servicio?.otros_parametros?.facturacion?.numero;
 
   return typeof numero === 'string' ? numero.trim() : '';
+}
+
+/** Método de pago guardado en `otros_parametros.facturacion.metodo`. */
+export function metodoPagoDeServicio(servicio) {
+  const metodo = servicio?.otros_parametros?.facturacion?.metodo;
+
+  return typeof metodo === 'string' ? metodo.trim() : '';
 }
 
 /**
@@ -701,6 +755,39 @@ export function crearFiltrosVacios() {
     tipo: '',
     estado: '',
     cliente: '',
+    importe_min: null,
+    importe_max: null,
+    valor_real_min: null,
+    valor_real_max: null,
+  };
+}
+
+/**
+ * Rangos configurables de los sliders de filtros (importe y VR. REAL).
+ * @returns {{importe: {min: number, max: number, step: number},
+ *     valorReal: {min: number, max: number, step: number}}}
+ */
+export function rangosFiltrosServicios() {
+  const rangos = appConfig.servicios?.filtros?.rangos ?? {};
+  const normalizar = (valor, fallback) => {
+    const min = Number(valor?.min);
+    const max = Number(valor?.max);
+    const step = Number(valor?.step);
+
+    return {
+      min: Number.isFinite(min) ? min : fallback.min,
+      max: Number.isFinite(max) ? max : fallback.max,
+      step: Number.isFinite(step) && step > 0 ? step : fallback.step,
+    };
+  };
+
+  return {
+    importe: normalizar(rangos.importe, { min: 0, max: 3000, step: 20 }),
+    valorReal: normalizar(rangos.valorReal ?? rangos.valor_real, {
+      min: 0,
+      max: 3000,
+      step: 20,
+    }),
   };
 }
 
@@ -734,12 +821,25 @@ export function filtrosAParametros(filtros, pagina, limite) {
     if (hasta) parametros.hasta_fin = `${hasta} 23:59:59`;
   }
 
+  const numeroFiltro = (valor) => {
+    if (valor === null || valor === undefined || valor === '') return undefined;
+    const numero = Number(valor);
+    return Number.isFinite(numero) ? numero : undefined;
+  };
+
+  parametros.importe_min = numeroFiltro(filtros.importe_min);
+  parametros.importe_max = numeroFiltro(filtros.importe_max);
+  parametros.valor_real_min = numeroFiltro(filtros.valor_real_min);
+  parametros.valor_real_max = numeroFiltro(filtros.valor_real_max);
+
   return parametros;
 }
 
-/** `true` si algún filtro está activo. */
+/** `true` si algún filtro está activo (incluido el valor numérico 0). */
 export function hayFiltros(filtros) {
-  return Object.values(filtros).some((valor) => Boolean(valor));
+  return Object.values(filtros).some(
+    (valor) => valor !== null && valor !== undefined && valor !== '',
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -9,8 +9,10 @@ const props = defineProps({
   filtrosAplicados: { type: Boolean, default: false },
   puedeAceptarServicios: { type: Boolean, default: false },
   puedeAceptarMes: { type: Boolean, default: false },
+  puedeValidarImportes: { type: Boolean, default: false },
   mesSeleccionado: { type: String, default: "" },
   mostrarCopias: { type: Boolean, default: true },
+  mostrarPlus: { type: Boolean, default: true },
   puedeCrearPlus: { type: Boolean, default: false },
   puedeResumenes: { type: Boolean, default: false },
   puedeFacturar: { type: Boolean, default: false },
@@ -20,14 +22,18 @@ const props = defineProps({
 const emit = defineEmits([
   "update:busqueda",
   "update:mostrarCopias",
+  "update:mostrarPlus",
   "nuevo",
   "nuevo-plus",
   "aceptar",
   "aceptar-mes",
+  "aceptar-forzado",
   "anular",
   "acciones",
+  "validar-importes",
   "resumenes",
   "facturar",
+  "facturar-seleccion",
   "filtros",
   "refresh",
   "exportar",
@@ -46,6 +52,7 @@ const hayGestion = computed(
   () =>
     props.puedeAceptarServicios ||
     props.puedeAceptarMes ||
+    props.puedeValidarImportes ||
     props.puedeResumenes ||
     props.puedeFacturar ||
     props.permisos.crud ||
@@ -92,8 +99,8 @@ onBeforeUnmount(() => {
           id="dv-servicios-busqueda"
           class="form-control"
           type="text"
-          placeholder="Expediente o matrícula"
-          aria-label="Buscar por expediente o matrícula"
+          placeholder="Expediente, cliente o matrícula"
+          aria-label="Buscar por expediente, cliente o matrícula"
           autocomplete="off"
           :value="busqueda"
           @input="emit('update:busqueda', $event.target.value)"
@@ -120,6 +127,20 @@ onBeforeUnmount(() => {
         />
         <label class="form-check-label" for="dv-servicios-copias">
           Mostrar copias
+        </label>
+      </div>
+
+      <div class="form-check form-switch dv-servicios-toolbar__plus">
+        <input
+          id="dv-servicios-plus"
+          class="form-check-input"
+          type="checkbox"
+          :checked="mostrarPlus"
+          :disabled="loading"
+          @change="emit('update:mostrarPlus', $event.target.checked)"
+        />
+        <label class="form-check-label" for="dv-servicios-plus">
+          Mostrar PLUS
         </label>
       </div>
 
@@ -253,6 +274,23 @@ onBeforeUnmount(() => {
             </button>
           </li>
 
+          <li v-if="puedeAceptarMes">
+            <button
+              class="dropdown-item"
+              type="button"
+              role="menuitem"
+              :disabled="sinSeleccion"
+              title="Aceptar los servicios seleccionados con las reglas de aceptación masiva"
+              @click="ejecutar('aceptar-forzado')"
+            >
+              <i
+                class="fa-solid fa-user-check me-2 text-success"
+                aria-hidden="true"
+              ></i>
+              Aceptar servicio (forzado)
+            </button>
+          </li>
+
           <li
             v-if="
               (puedeAceptarServicios || puedeAceptarMes) &&
@@ -288,6 +326,23 @@ onBeforeUnmount(() => {
             </button>
           </li>
 
+          <li v-if="puedeValidarImportes">
+            <button
+              class="dropdown-item"
+              type="button"
+              role="menuitem"
+              :disabled="sinSeleccion"
+              title="Validar los importes de los servicios seleccionados"
+              @click="ejecutar('validar-importes')"
+            >
+              <i
+                class="fa-solid fa-money-check-dollar me-2 text-success"
+                aria-hidden="true"
+              ></i>
+              Validar importes
+            </button>
+          </li>
+
           <li v-if="puedeResumenes">
             <button
               class="dropdown-item"
@@ -313,7 +368,23 @@ onBeforeUnmount(() => {
                 class="fa-solid fa-file-invoice-dollar me-2"
                 aria-hidden="true"
               ></i>
-              Facturar
+              Facturar/Pagar por fecha
+            </button>
+          </li>
+
+          <li v-if="puedeFacturar">
+            <button
+              class="dropdown-item"
+              type="button"
+              role="menuitem"
+              :disabled="sinSeleccion"
+              @click="ejecutar('facturar-seleccion')"
+            >
+              <i
+                class="fa-solid fa-file-invoice me-2"
+                aria-hidden="true"
+              ></i>
+              Facturar/Pagar servicio
             </button>
           </li>
         </ul>

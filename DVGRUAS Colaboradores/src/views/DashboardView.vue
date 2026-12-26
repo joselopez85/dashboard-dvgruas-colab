@@ -9,6 +9,7 @@ import ActividadAnioModal from '@/components/dashboard/ActividadAnioModal.vue';
 import RecentServicesTable from '@/components/dashboard/RecentServicesTable.vue';
 import ServiciosPorDiaCard from '@/components/dashboard/ServiciosPorDiaCard.vue';
 import ServiceTypesPieCard from '@/components/dashboard/ServiceTypesPieCard.vue';
+import ServiciosPorClienteCard from '@/components/dashboard/ServiciosPorClienteCard.vue';
 import { dashboardMock } from '@/data/dashboard.mock';
 import { useDashboardCharts } from '@/composables/useDashboardCharts';
 import { useDashboardServiciosKpi } from '@/composables/useDashboardServiciosKpi';
@@ -28,6 +29,7 @@ const {
   seriesDiariasAceptados,
   seriesDiariasImportesActividad,
   distribucionGrafico,
+  serviciosPorCliente,
   cargando: cargandoKpis,
   error: errorKpis,
   cargar: cargarServiciosKpi,
@@ -57,6 +59,13 @@ const kpis = computed(() => [
   kpiServicios.value,
   kpiImporte.value,
 ]);
+
+const limiteInicialServiciosCliente = computed(() =>
+  Math.max(
+    Number(panelConfig.value.serviciosPorCliente?.limiteInicial ?? 6) || 6,
+    1,
+  ),
+);
 
 /** Datos diarios del mismo mes/año que los KPI. */
 const actividadDiaria = computed(() => {
@@ -211,6 +220,14 @@ onMounted(async () => {
         :error="errorActividad"
         @cambiar-anio="anioModalAbierto = true"
         @visible="cargarActividadVisible"
+      />
+      <ServiciosPorClienteCard
+        :periodo="periodo"
+        :clientes="serviciosPorCliente"
+        :limite-inicial="limiteInicialServiciosCliente"
+        :cargando="cargandoKpis"
+        :error="errorKpis"
+        @cambiar-periodo="periodoModalAbierto = true"
       />
     </div>
   </div>

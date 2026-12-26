@@ -14,6 +14,7 @@ import { config } from "../../../config";
 import { catalogosService } from "@/services/api";
 
 const props = defineProps({
+  modo: { type: String, default: "crear" },
   servicio: { type: Object, default: null },
   guardando: { type: Boolean, default: false },
   resultados: { type: Array, default: () => [] },
@@ -32,11 +33,50 @@ const errores = reactive({});
 const mensajeValidacion = ref("");
 const resultadosLocales = ref([]);
 
-const esEdicion = computed(() => Boolean(props.servicio));
+const esEdicion = computed(() => props.modo === "editar");
+const esDuplicado = computed(() => props.modo === "duplicar");
 const configPlus = computed(() => config.servicios?.plus ?? {});
 const tarifaSinCruce = computed(
   () => configPlus.value.tarifaSinCruce ?? "PLUS",
 );
+
+const tituloModal = computed(() => {
+  if (esEdicion.value) return "Editar servicio PLUS";
+  if (esDuplicado.value) return "Duplicar servicio PLUS";
+  return "Nuevo servicio PLUS";
+});
+
+const subtituloModal = computed(() => {
+  if (esEdicion.value) {
+    return `${props.servicio?.expediente ?? ""} · Servicio manual`;
+  }
+
+  if (esDuplicado.value) {
+    return `Duplicado de ${props.servicio?.expediente ?? "servicio"}.`;
+  }
+
+  return "Servicio manual que no se calcula ni se tarifica.";
+});
+
+const etiquetaGuardar = computed(() =>
+  esDuplicado.value ? "Duplicar servicio" : "Guardar",
+);
+
+/** Expediente inicial: original al editar; nuevo irrepetible al duplicar. */
+function expedienteInicialPlus() {
+  if (esEdicion.value) return props.servicio?.expediente ?? "";
+
+  if (esDuplicado.value) {
+    const original = String(props.servicio?.expediente ?? "");
+    let expediente = generarExpedientePlus();
+
+    while (expediente === original) expediente = generarExpedientePlus();
+
+    return expediente;
+  }
+
+  return "";
+}
 
 /** Fecha de hoy en el formato del datepicker (`dd-mm-yyyy`). */
 function fechaCortaActual() {
@@ -66,7 +106,7 @@ function observacionesDeServicio(servicio) {
 }
 
 const formulario = reactive({
-  expediente: props.servicio?.expediente ?? "",
+  expediente: expedienteInicialPlus(),
   fecha: props.servicio
     ? fechaCortaDeApi(props.servicio.fecha_expediente)
     : fechaCortaActual(),
@@ -89,7 +129,7 @@ const usuarioActual = computed(() =>
 const idUsuarioInterno = computed(
   () =>
     usuarioActual.value?.idUsInterno ||
-    (esEdicion.value ? props.servicio?.pl_user_id : "") ||
+    ((esEdicion.value || esDuplicado.value) && props.servicio?.pl_user_id) ||
     "",
 );
 
@@ -258,12 +298,12 @@ function alElegirTarifa() {
 
 /**
  * Si las tarifas llegan después de elegir usuario y resultado (carga lenta),
- * se vuelve a cruzar solo en el alta para no pisar una edición existente.
+ * se vuelve a cruzar solo en el alta para no pisar una edición o duplicado.
  */
 watch(
   () => props.tarifasDv,
   () => {
-    if (esEdicion.value) return;
+    if (esEdicion.value || esDuplicado.value) return;
     if (!formulario.usuario_id || !formulario.tipo_servicio) return;
     if (formulario.tarifa && formulario.tarifa !== tarifaSinCruce.value) {
       return;
@@ -359,13 +399,17 @@ async function enviar() {
   // El datepicker devuelve `dd-mm-yyyy`; la API espera `yyyy-mm-dd`.
   const [dia, mes, anio] = formulario.fecha.split("-");
   const fechaApi = `${anio}-${mes}-${dia}`;
+  // Al duplicar solo se conservan las observaciones; nunca metadatos del
+  // original (validación, aceptación, facturación, comentarios...).
   const notasOriginales =
+    esEdicion.value &&
     props.servicio?.notas_servicio &&
     typeof props.servicio.notas_servicio === "object" &&
     !Array.isArray(props.servicio.notas_servicio)
       ? props.servicio.notas_servicio
       : {};
   const otrosOriginales =
+    esEdicion.value &&
     props.servicio?.otros_parametros &&
     typeof props.servicio.otros_parametros === "object" &&
     !Array.isArray(props.servicio.otros_parametros)
@@ -426,12 +470,8 @@ onMounted(async () => {
 <template>
   <ModalShell
     ref="shell"
-    :title="esEdicion ? 'Editar servicio PLUS' : 'Nuevo servicio PLUS'"
-    :subtitle="
-      esEdicion
-        ? `${servicio?.expediente ?? ''} · Servicio manual`
-        : 'Servicio manual que no se calcula ni se tarifica.'
-    "
+    :title="tituloModal"
+    :subtitle="subtituloModal"
     size="lg"
     :busy="guardando"
     @close="emit('close')"
@@ -665,8 +705,13 @@ onMounted(async () => {
           class="spinner-border spinner-border-sm"
           aria-hidden="true"
         ></span>
-        <i v-else class="fa-solid fa-floppy-disk" aria-hidden="true"></i>
-        {{ guardando ? "Guardando..." : "Guardar" }}
+        <i
+          v-else
+          class="fa-solid"
+          :class="esDuplicado ? 'fa-copy' : 'fa-floppy-disk'"
+          aria-hidden="true"
+        ></i>
+        {{ guardando ? "Guardando..." : etiquetaGuardar }}
       </button>
     </template>
   </ModalShell>

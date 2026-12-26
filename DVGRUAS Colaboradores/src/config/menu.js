@@ -44,4 +44,21 @@ export const sidebarMenu = [
       },
     ],
   },
+  {
+    title: 'Administración',
+    items: [
+      {
+        label: 'Usuarios',
+        to: '/usuarios',
+        icon: 'Profile',
+        access: 'users',
+      },
+      {
+        label: 'Scheduler',
+        to: '/scheduler',
+        icon: 'Calendar',
+        access: 'scheduler',
+      },
+    ],
+  },
 ];

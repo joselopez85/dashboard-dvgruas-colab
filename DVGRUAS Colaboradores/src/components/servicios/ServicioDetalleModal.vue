@@ -9,6 +9,7 @@ import ServicioValorModal from "@/components/servicios/ServicioValorModal.vue";
 import ServicioKmsModal from "@/components/servicios/ServicioKmsModal.vue";
 import ServicioNumeroFacturaModal from "@/components/servicios/ServicioNumeroFacturaModal.vue";
 import ServicioRecorridoModal from "@/components/servicios/ServicioRecorridoModal.vue";
+import ServicioMedioModal from "@/components/servicios/ServicioMedioModal.vue";
 import ServicioResultadoModal from "@/components/servicios/ServicioResultadoModal.vue";
 import ServicioValoresRealesModal from "@/components/servicios/ServicioValoresRealesModal.vue";
 import { useAuth } from "@/stores/auth";
@@ -31,6 +32,7 @@ import {
   formatearFechaApi,
   importeValidado,
   kmsOperarioInfo,
+  metodoPagoDeServicio,
   nombreUsuario,
   notasDeServicio,
   numeroFacturaDeServicio,
@@ -80,6 +82,8 @@ const valoresRealesAbierto = ref(false);
 const guardandoValoresReales = ref(false);
 const recorridoAbierto = ref(false);
 const guardandoRecorrido = ref(false);
+const medioAbierto = ref(false);
+const guardandoMedio = ref(false);
 const resultadoAbierto = ref(false);
 const guardandoResultado = ref(false);
 const origenRemotoAbierto = ref(false);
@@ -136,6 +140,7 @@ const facturado = computed(() => servicioFacturado(servicioActual.value));
 const numeroFactura = computed(() =>
   numeroFacturaDeServicio(servicioActual.value),
 );
+const metodoPago = computed(() => metodoPagoDeServicio(servicioActual.value));
 
 /** `true` si el rol autenticado puede facturar (config.servicios.facturacion). */
 function rolPuedeFacturar() {
@@ -143,7 +148,11 @@ function rolPuedeFacturar() {
     (rol) => String(rol).toUpperCase().trim(),
   );
 
-  return roles.includes(String(user.value?.role ?? "").toUpperCase().trim());
+  return roles.includes(
+    String(user.value?.role ?? "")
+      .toUpperCase()
+      .trim(),
+  );
 }
 
 const puedeFacturarServicio = computed(
@@ -218,6 +227,30 @@ const puedeEditarRecorrido = computed(() => {
 
   return true;
 });
+
+/** Reglas del enlace para cambiar el medio (`config.medios`). */
+const puedeEditarMedio = computed(() => {
+  if (props.permisos.crud !== true) return false;
+
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
+  const rol = normalizar(user.value?.role);
+  const roles = (config.medios?.rolesPuedenCambiarMedios ?? []).map(normalizar);
+
+  return roles.includes(rol);
+});
+
+function etiquetaMedio(medio) {
+  if (medio === undefined || medio === null) return "─";
+
+  const clave = String(medio).trim();
+  if (!clave) return "─";
+
+  return config.medios?.vehiculos?.[clave] ?? clave;
+}
+
 const edicionBloqueadaPorValidacion = computed(
   () =>
     config.servicios?.importes
@@ -321,8 +354,7 @@ const puedeEditarCantidad = computed(
 /** `true` si el propietario tiene tarifa FIJO (cálculo cantidad ↔ valor). */
 const esFijoPropietario = computed(
   () =>
-    !esPlus.value &&
-    esTarifaFijo(servicioActual.value, props.tarifasUsuarios),
+    !esPlus.value && esTarifaFijo(servicioActual.value, props.tarifasUsuarios),
 );
 const puedeEditarValorServicio = computed(
   () =>
@@ -393,7 +425,7 @@ const puedeRetarificar = computed(() => {
   if (edicionBloqueadaPorValidacion.value) return false;
 
   return !estadoEnLista(
-    config.servicios?.importes?.ocultarBotonRetarificarEstadoServicio,
+    config.servicios?.btnRetarificar?.OcultarEnEstadosServicio,
   );
 });
 
@@ -522,6 +554,11 @@ const grupos = computed(() => {
           value: etiqueta(config.recorridos, servicio.recorrido, "-"),
           accion: "recorrido",
         },
+        {
+          label: "Medio",
+          value: etiquetaMedio(servicio.otros_parametros?.medio),
+          accion: "medio",
+        },
       ],
     },
     {
@@ -590,7 +627,7 @@ const gruposImportes = computed(() => {
       label: "Cód. tarifa Eficalia",
       value: valor(servicio.cod_tarifa_eficalia),
     },
-    { label: "En factura", value: siNo(servicio.en_factura) },
+    { label: "En factura/Pagado", value: siNo(servicio.en_factura) },
     {
       label: "Aviso clasificación",
       value: valor(servicio.aviso_clasificacion),
@@ -675,7 +712,8 @@ const puedeAceptarForzado = computed(() => {
 });
 
 /** Retroceder la validación solo si el importe está validado y el rol lo permite. */
-const puedeRetrocederValidacion = computed(() => {  if (!validado.value) return false;
+const puedeRetrocederValidacion = computed(() => {
+  if (!validado.value) return false;
 
   const normalizar = (valor) =>
     String(valor ?? "")
@@ -1091,10 +1129,7 @@ async function guardarValorServicio(valorServicio) {
       "Se ha recalculado la cantidad (valor ÷ valor fijo).",
     );
   } else {
-    toastSuccess(
-      "Valor actualizado",
-      "El valor del servicio se ha guardado.",
-    );
+    toastSuccess("Valor actualizado", "El valor del servicio se ha guardado.");
   }
 
   emit("actualizado", id, true);
@@ -1243,10 +1278,10 @@ function abrirCambiarNumeroFactura() {
 }
 
 /**
- * Factura el servicio o cambia el número de factura/pago.
- * Sobrescribe `otros_parametros.facturacion` con número, usuario y fecha.
+ * Factura el servicio o cambia el número/método de factura/pago.
+ * Sobrescribe `otros_parametros.facturacion` con número, método, usuario y fecha.
  */
-async function guardarNumeroFactura(numero) {
+async function guardarNumeroFactura({ numero, metodo }) {
   if (guardandoFactura.value) return;
 
   const esCrear = facturaModo.value === "crear";
@@ -1260,10 +1295,10 @@ async function guardarNumeroFactura(numero) {
     icon: "warning",
     title: esCrear
       ? "¿Facturar el servicio?"
-      : "¿Cambiar el número de factura/pago?",
+      : "¿Cambiar número y método de factura/pago?",
     html: esCrear
-      ? `El servicio <strong>${expediente}</strong> pasará a estado <strong>FACTU</strong> con el número <strong>${numero}</strong>.`
-      : `El número de factura/pago del servicio <strong>${expediente}</strong> pasará a <strong>${numero}</strong>.`,
+      ? `El servicio <strong>${expediente}</strong> pasará a estado <strong>FACTU</strong> con el número <strong>${numero}</strong> y método de pago <strong>${metodo}</strong>.`
+      : `El número de factura/pago del servicio <strong>${expediente}</strong> pasará a <strong>${numero}</strong> y el método de pago a <strong>${metodo}</strong>.`,
     confirmText: esCrear ? "Sí, facturar" : "Sí, cambiar",
     cancelText: "Cancelar",
     danger: esCrear,
@@ -1285,6 +1320,7 @@ async function guardarNumeroFactura(numero) {
       ...otrosBase,
       facturacion: {
         numero,
+        metodo,
         facturado_por: {
           id_usuario: user.value?.id ?? "",
           nombre: String(user.value?.name ?? "").toUpperCase(),
@@ -1314,10 +1350,10 @@ async function guardarNumeroFactura(numero) {
 
     await nextTick();
     toastSuccess(
-      esCrear ? "Servicio facturado" : "Número actualizado",
+      esCrear ? "Servicio facturado" : "Factura/pago actualizado",
       esCrear
         ? "El estado se ha actualizado a FACTU."
-        : "Se ha cambiado el número de factura/pago.",
+        : "Se han actualizado el número y el método de pago.",
     );
     emit("actualizado", id, true);
   } catch (error) {
@@ -1394,6 +1430,62 @@ async function guardarValoresReales(valores) {
   }
 }
 
+async function guardarMedio(medio) {
+  if (guardandoMedio.value) return;
+
+  const clave = String(medio ?? "").trim();
+  if (!clave) {
+    await swalAlert(
+      "error",
+      "No se pudo cambiar el medio",
+      "Selecciona un medio válido.",
+    );
+    return;
+  }
+
+  guardandoMedio.value = true;
+
+  try {
+    const actuales =
+      servicioActual.value.otros_parametros &&
+      typeof servicioActual.value.otros_parametros === "object" &&
+      !Array.isArray(servicioActual.value.otros_parametros)
+        ? { ...servicioActual.value.otros_parametros }
+        : {};
+    const otros = { ...actuales, medio: clave };
+    const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
+    const respuesta = await serviciosService.actualizar(id, {
+      otros_parametros: otros,
+    });
+    const actualizado =
+      respuesta && typeof respuesta === "object" ? respuesta : {};
+
+    servicioActual.value = {
+      ...servicioActual.value,
+      ...actualizado,
+      otros_parametros:
+        actualizado.otros_parametros &&
+        typeof actualizado.otros_parametros === "object" &&
+        !Array.isArray(actualizado.otros_parametros)
+          ? actualizado.otros_parametros
+          : otros,
+    };
+    medioAbierto.value = false;
+
+    await nextTick();
+    toastSuccess("Medio actualizado", "El medio se ha guardado.");
+    emit("actualizado", id, true);
+  } catch (error) {
+    await swalAlert(
+      "error",
+      "No se pudo cambiar el medio",
+      error?.message || "Inténtalo de nuevo.",
+    );
+  } finally {
+    guardandoMedio.value = false;
+  }
+}
+
 /**
  * Cambia el recorrido del servicio y, si se marca, lo tarifica después con
  * forzar=true. Pide confirmación previa.
@@ -1402,11 +1494,7 @@ async function guardarRecorrido({ recorrido, tarificar }) {
   if (guardandoRecorrido.value) return;
 
   const id = servicioActual.value.id_servicio ?? servicioActual.value.id;
-  const etiquetaRecorrido = etiqueta(
-    config.recorridos,
-    recorrido,
-    recorrido,
-  );
+  const etiquetaRecorrido = etiqueta(config.recorridos, recorrido, recorrido);
   const avisoTarifa = tarificar
     ? " Después se tarificará el servicio con <strong>forzar=true</strong>."
     : "";
@@ -1530,7 +1618,9 @@ async function guardarResultado({ tipo_servicio, resolver }) {
   guardandoResultado.value = true;
 
   try {
-    const actualizado = await serviciosService.actualizar(id, { tipo_servicio });
+    const actualizado = await serviciosService.actualizar(id, {
+      tipo_servicio,
+    });
     const datos =
       actualizado && typeof actualizado === "object" ? actualizado : {};
     servicioActual.value = {
@@ -1620,6 +1710,7 @@ async function guardarResultado({ tipo_servicio, resolver }) {
       guardandoFactura ||
       guardandoValoresReales ||
       guardandoRecorrido ||
+      guardandoMedio ||
       guardandoResultado
     "
     @close="emit('close')"
@@ -1657,13 +1748,15 @@ async function guardarResultado({ tipo_servicio, resolver }) {
               v-if="puedeCambiarNumeroFactura"
               class="btn btn-link btn-sm p-0"
               type="button"
-              title="Cambiar número de factura/pago"
-              aria-label="Cambiar número de factura/pago"
+              title="Cambiar número y método de factura/pago"
+              aria-label="Cambiar número y método de factura/pago"
               @click="abrirCambiarNumeroFactura"
             >
               <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
             </button>
           </dd>
+          <dt>Método de pago:</dt>
+          <dd>{{ metodoPago || "—" }}</dd>
         </dl>
       </section>
 
@@ -1679,9 +1772,7 @@ async function guardarResultado({ tipo_servicio, resolver }) {
             <dd class="d-flex align-items-center gap-2">
               <span>{{ campo.value }}</span>
               <button
-                v-if="
-                  campo.accion === 'recorrido' && puedeEditarRecorrido
-                "
+                v-if="campo.accion === 'recorrido' && puedeEditarRecorrido"
                 class="btn btn-link btn-sm p-0"
                 type="button"
                 title="Cambiar recorrido"
@@ -1691,9 +1782,17 @@ async function guardarResultado({ tipo_servicio, resolver }) {
                 <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
               </button>
               <button
-                v-if="
-                  campo.accion === 'resultado' && puedeEditarResultado
-                "
+                v-if="campo.accion === 'medio' && puedeEditarMedio"
+                class="btn btn-link btn-sm p-0"
+                type="button"
+                title="Cambiar medio"
+                aria-label="Cambiar medio"
+                @click="medioAbierto = true"
+              >
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+              </button>
+              <button
+                v-if="campo.accion === 'resultado' && puedeEditarResultado"
                 class="btn btn-link btn-sm p-0"
                 type="button"
                 title="Cambiar resultado"
@@ -2002,6 +2101,14 @@ async function guardarResultado({ tipo_servicio, resolver }) {
     @guardar="guardarRecorrido"
   />
 
+  <ServicioMedioModal
+    v-if="medioAbierto"
+    :medio-actual="servicioActual.otros_parametros?.medio ?? ''"
+    :guardando="guardandoMedio"
+    @close="medioAbierto = false"
+    @guardar="guardarMedio"
+  />
+
   <ServicioResultadoModal
     v-if="resultadoAbierto"
     :resultado-actual="servicioActual.tipo_servicio ?? ''"
@@ -2030,6 +2137,7 @@ async function guardarResultado({ tipo_servicio, resolver }) {
     v-if="facturaAbierta"
     :modo="facturaModo"
     :numero-inicial="numeroFactura"
+    :metodo-inicial="facturaModo === 'cambiar' ? metodoPago : ''"
     :expediente="servicioActual.expediente || servicioActual.id_servicio || ''"
     :guardando="guardandoFactura"
     @close="facturaAbierta = false"

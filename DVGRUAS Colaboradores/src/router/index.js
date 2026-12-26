@@ -8,6 +8,7 @@ import {
 
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
+import BuscarView from '@/views/BuscarView.vue';
 import LoginView from '@/views/LoginView.vue';
 import RequestPasswordView from '@/views/RequestPasswordView.vue';
 import ForgotPasswordView from '@/views/ForgotPasswordView.vue';
@@ -15,7 +16,9 @@ import ResetPasswordView from '@/views/ResetPasswordView.vue';
 import ChangePasswordView from '@/views/ChangePasswordView.vue';
 import DashboardView from '@/views/DashboardView.vue';
 import ServiciosView from '@/views/ServiciosView.vue';
+import UsuariosView from '@/views/UsuariosView.vue';
 import WorkersView from '@/views/WorkersView.vue';
+import SchedulerView from '@/views/SchedulerView.vue';
 import NotFoundView from '@/views/NotFoundView.vue';
 
 const router = createRouter({
@@ -117,6 +120,15 @@ const router = createRouter({
           },
         },
         {
+          path: 'buscar',
+          name: 'search',
+          component: BuscarView,
+          meta: {
+            title: 'Buscar',
+            description: 'Búsqueda de servicios por expediente, cliente o matrícula.',
+          },
+        },
+        {
           path: 'servicios',
           name: 'services',
           component: ServiciosView,
@@ -134,6 +146,26 @@ const router = createRouter({
             title: 'Workers',
             description: 'Ejecución de los procesos de extracción y cálculo.',
             menuAccess: 'workers',
+          },
+        },
+        {
+          path: 'scheduler',
+          name: 'scheduler',
+          component: SchedulerView,
+          meta: {
+            title: 'Scheduler',
+            description: 'Configuración, estado y ejecuciones del scheduler.',
+            menuAccess: 'scheduler',
+          },
+        },
+        {
+          path: 'usuarios',
+          name: 'users',
+          component: UsuariosView,
+          meta: {
+            title: 'Usuarios',
+            description: 'Gestión de usuarios, roles y tarifas.',
+            menuAccess: 'users',
           },
         },
       ],

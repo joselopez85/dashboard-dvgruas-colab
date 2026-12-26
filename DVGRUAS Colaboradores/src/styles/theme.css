@@ -397,6 +397,121 @@ body.dark-only,
   font-weight: 700;
 }
 
+/* Card Servicios por cliente del Panel. */
+.dashboard-3 .dv-servicios-por-cliente .top-user ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dv-servicios-por-cliente__lista--expandida {
+  max-height: 320px;
+  padding-right: 6px !important;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.dv-servicios-por-cliente__toggle {
+  color: var(--dv-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.dv-servicios-por-cliente__toggle:hover,
+.dv-servicios-por-cliente__toggle:focus-visible {
+  color: var(--dv-accent);
+}
+
+.dashboard-3 .dv-servicios-por-cliente .top-user li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--light-border);
+}
+
+.dashboard-3 .dv-servicios-por-cliente .top-user li:last-child {
+  border-bottom: 0;
+}
+
+.dashboard-3 .dv-servicios-por-cliente .comman-round {
+  flex: 0 0 auto;
+  width: 35px;
+  height: 35px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(41, 61, 143, 0.22);
+  background-color: #eef1fb;
+}
+
+.dashboard-3 .dv-servicios-por-cliente .comman-round img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.dv-servicios-por-cliente__iniciales {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.dv-servicios-por-cliente__cliente,
+.dv-servicios-por-cliente__nombre {
+  min-width: 0;
+}
+
+.dashboard-3 .dv-servicios-por-cliente .top-user li h6 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--body-font-color);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-3 .dv-servicios-por-cliente .top-user li .dv-servicios-por-cliente__cantidad {
+  flex: 0 0 auto;
+  min-width: 30px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+
+body.dark-only .dashboard-3 .dv-servicios-por-cliente .top-user li {
+  border-bottom-color: #2b3554;
+}
+
+body.dark-only .dashboard-3 .dv-servicios-por-cliente .comman-round {
+  border-color: #3a4776;
+  background-color: #29345d;
+}
+
+body.dark-only .dashboard-3 .dv-servicios-por-cliente .top-user li h6 {
+  color: #e7eaf6;
+}
+
+body.dark-only
+  .dashboard-3
+  .dv-servicios-por-cliente
+  .top-user
+  li
+  .dv-servicios-por-cliente__cantidad {
+  background-color: #29345d;
+  color: #dbe3ff;
+}
+
 .dv-kpi-label {
   font-size: 12px;
   font-weight: 700;
@@ -1097,7 +1212,8 @@ body.dark-only
   font-weight: 700;
 }
 
-.dv-servicios-toolbar__copias {
+.dv-servicios-toolbar__copias,
+.dv-servicios-toolbar__plus {
   margin-bottom: 0;
   white-space: nowrap;
 }
@@ -1387,7 +1503,8 @@ body.dark-only .dv-servicios-loading {
 }
 
 /* Checkbox del theme Admiro dentro de la tabla de servicios. */
-.dv-servicios-check .form-check {
+.dv-servicios-check .form-check,
+.dv-jobs-check .form-check {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1397,7 +1514,8 @@ body.dark-only .dv-servicios-loading {
   padding: 0;
 }
 
-.dv-servicios-check .form-check .form-check-input {
+.dv-servicios-check .form-check .form-check-input,
+.dv-jobs-check .form-check .form-check-input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1406,7 +1524,8 @@ body.dark-only .dv-servicios-loading {
   pointer-events: none;
 }
 
-.dv-servicios-check .checkbox label {
+.dv-servicios-check .checkbox label,
+.dv-jobs-check .checkbox label {
   display: block;
   position: relative;
   width: 19px;
@@ -1416,31 +1535,36 @@ body.dark-only .dv-servicios-loading {
   cursor: pointer;
 }
 
-.dv-servicios-check .checkbox label::before {
+.dv-servicios-check .checkbox label::before,
+.dv-jobs-check .checkbox label::before {
   top: 0;
   left: 0;
   margin-left: 0;
 }
 
-.dv-servicios-check .form-check-input:focus + .form-check-label::before {
+.dv-servicios-check .form-check-input:focus + .form-check-label::before,
+.dv-jobs-check .form-check-input:focus + .form-check-label::before {
   outline: 2px solid rgba(41, 61, 143, 0.35);
   outline-offset: 2px;
 }
 
 .dv-servicios-check
   .form-check-input:indeterminate
-  + .form-check-label::before {
+  + .form-check-label::before,
+.dv-jobs-check .form-check-input:indeterminate + .form-check-label::before {
   content: "\f068";
   border-color: var(--dv-primary);
   color: var(--dv-primary);
 }
 
-.dv-servicios-check .form-check-input:disabled + .form-check-label {
+.dv-servicios-check .form-check-input:disabled + .form-check-label,
+.dv-jobs-check .form-check-input:disabled + .form-check-label {
   cursor: not-allowed;
   opacity: 0.5;
 }
 
-body.dark-only .dv-servicios-check .checkbox label::before {
+body.dark-only .dv-servicios-check .checkbox label::before,
+body.dark-only .dv-jobs-check .checkbox label::before {
   border-color: #4a5578;
 }
 
@@ -1492,10 +1616,18 @@ body.dark-only .dv-badge-sin-iva {
   vertical-align: middle;
 }
 
-/* En escritorio la cabecera de la tabla queda fija bajo la toolbar flotante. */
+/* En escritorio la tabla scrollea en ambos ejes dentro de su contenedor.
+   La altura maxima no depende de la toolbar flotante: si cambiara con su
+   estado, al tocar el centinela se modificaria el alto de la pagina y el
+   scroll entraria en un bucle de saltos. */
+.dv-servicios-table-wrapper .table-responsive {
+  overflow-x: auto;
+}
+
 @media (min-width: 1200px) {
   .dv-servicios-table-wrapper .table-responsive {
-    overflow: visible;
+    max-height: max(420px, calc(100vh - 180px));
+    overflow: auto;
   }
 
   /* Con border-collapse: collapse los bordes del thead sticky no se pintan
@@ -1507,7 +1639,7 @@ body.dark-only .dv-badge-sin-iva {
 
   .dv-servicios-table thead th {
     position: sticky;
-    top: var(--dv-sticky-top, 0);
+    top: 0;
     z-index: 2;
     background-color: var(--white, #ffffff);
     background-clip: padding-box;
@@ -1703,6 +1835,24 @@ body.dark-only .dv-autocomplete__list {
   border-bottom: 1px solid var(--light-border);
 }
 
+.dv-modal-shell .modal-header > div:first-child {
+  min-width: 0;
+}
+
+/* La X de la plantilla es absoluta por defecto; dentro de ModalShell pasa a la
+   fila flex para que los botones de cabecera nunca la pisen en ninguna pantalla. */
+.dv-modal-shell .modal-header .btn-close {
+  position: static;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.dv-modal-header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
 @media (max-width: 575.98px) {
   .dv-servicios-toolbar__left,
   .dv-servicios-toolbar__actions,
@@ -1837,6 +1987,67 @@ body.dark-only .dv-detalle__facturado {
 
 body.dark-only .dv-facturacion-resumen dd {
   color: #dbe3ff;
+}
+
+.dv-facturacion-lista-titulo {
+  margin-bottom: 8px;
+  color: var(--dv-secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dv-facturacion-lista {
+  max-height: 190px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--light-border);
+  border-radius: 8px;
+}
+
+.dv-facturacion-lista li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--light-border);
+  font-size: 13px;
+}
+
+.dv-facturacion-lista li:last-child {
+  border-bottom: 0;
+}
+
+.dv-facturacion-lista__id {
+  color: #6c757d;
+  font-size: 11px;
+}
+
+.dv-facturacion-lista__motivo {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: #fff4d6;
+  color: #8a5a00;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+}
+
+body.dark-only .dv-facturacion-lista,
+body.dark-only .dv-facturacion-lista li {
+  border-color: #2b3554;
+}
+
+body.dark-only .dv-facturacion-lista__id {
+  color: #9aa6c4;
+}
+
+body.dark-only .dv-facturacion-lista__motivo {
+  background-color: #3b2f14;
+  color: #ffd88a;
 }
 
 .dv-detalle__section + .dv-detalle__section {
@@ -2101,19 +2312,15 @@ body.dark-only .dv-detalle__json {
   }
 }
 
-/* Separación del botón Copiar de origen respecto a la X del modal. */
-.dv-origen-header-btn {
-  margin-right: 80px;
-}
-
 @media (max-width: 767.98px) {
-  .dv-origen-header-btn {
-    margin-right: 20px;
-  }
-
   .dv-modal-shell .modal-header {
     flex-wrap: wrap;
     gap: 10px;
+  }
+
+  .dv-modal-header-actions {
+    justify-content: flex-start;
+    width: 100%;
   }
 }
 
@@ -2153,4 +2360,537 @@ body.dark-only .dv-detalle__json {
 .dv-importe-pendiente {
   color: #b87412;
   cursor: pointer;
+}
+
+/* ==========================================================================
+   Historial de jobs de /workers
+   ========================================================================== */
+
+.dv-workers-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dv-jobs-filtros .col-form-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dv-jobs-table-wrapper {
+  position: relative;
+  min-height: 180px;
+}
+
+.dv-jobs-table-wrapper .table-responsive {
+  max-height: 55vh;
+  overflow: auto;
+  border: 1px solid var(--light-border);
+  border-radius: 8px;
+}
+
+.dv-jobs-table {
+  min-width: 1050px;
+  margin-bottom: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.dv-jobs-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--light-border);
+  background-color: var(--white, #ffffff);
+  background-clip: padding-box;
+  color: var(--light-gray-color, #6c757d);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.dv-jobs-table td {
+  vertical-align: middle;
+  font-size: 13px;
+}
+
+.dv-jobs-table tbody tr.is-selectable {
+  cursor: pointer;
+}
+
+.dv-jobs-table tbody tr.is-selected > td {
+  background-color: rgba(41, 61, 143, 0.08);
+}
+
+body.dark-only .dv-jobs-table thead th {
+  background-color: #1f253f;
+  border-bottom-color: var(--light-border);
+}
+
+.dv-jobs-check {
+  width: 38px;
+}
+
+.dv-jobs-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--light-border);
+}
+
+.dv-job-salida__output {
+  max-height: 55vh;
+  min-height: 220px;
+}
+
+.dv-jobs-meta .dv-detalle__grid {
+  grid-template-columns: minmax(130px, 180px) 1fr;
+}
+
+body.dark-only .dv-jobs-table-wrapper .table-responsive {
+  border-color: #2b3554;
+}
+
+/* ==========================================================================
+   Range slider de filtros (librería de la plantilla Admiro)
+   ========================================================================== */
+
+.dv-range-slider-wrap {
+  padding: 10px 0 2px;
+}
+
+.range-slider.dv-range-slider {
+  height: 8px;
+  border-radius: 999px;
+  background-color: #dfe3ed;
+}
+
+.range-slider.dv-range-slider .range-slider__range {
+  border-radius: 999px;
+  background-color: var(--dv-primary);
+}
+
+.range-slider.dv-range-slider .range-slider__thumb {
+  width: 22px;
+  height: 22px;
+  border: 2px solid #ffffff;
+  background-color: var(--dv-primary);
+  box-shadow: 0 2px 6px rgba(24, 36, 81, 0.3);
+}
+
+.range-slider.dv-range-slider .range-slider__thumb:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 5px rgba(41, 61, 143, 0.3);
+}
+
+.range-slider.dv-range-slider[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.dv-range-slider__values {
+  color: var(--dv-secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+body.dark-only .range-slider.dv-range-slider {
+  background-color: #3a4568;
+}
+
+body.dark-only .range-slider.dv-range-slider .range-slider__thumb {
+  border-color: #1f253f;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+body.dark-only .dv-range-slider__values {
+  color: #dbe3ff;
+}
+
+/* ==========================================================================
+   Buscador de la cabecera y página /buscar
+   ========================================================================== */
+
+.dv-header-search .u-posRelative {
+  position: relative;
+}
+
+.dv-header-search .Typeahead-input {
+  padding-right: 34px;
+}
+
+.dv-header-search__submit {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background-color: transparent;
+  color: var(--dv-primary);
+  transform: translateY(-50%);
+}
+
+.dv-header-search__submit:hover,
+.dv-header-search__submit:focus-visible {
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+  outline: 0;
+}
+
+.dv-header-search__dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 1060;
+  max-height: 320px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--light-border);
+  border-radius: 10px;
+  background-color: #ffffff;
+  box-shadow: 0 12px 28px rgba(24, 36, 81, 0.18);
+}
+
+.dv-header-search__item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--dv-secondary);
+  text-align: left;
+}
+
+.dv-header-search__item:hover,
+.dv-header-search__item.is-active {
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+}
+
+.dv-header-search__expediente {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dv-header-search__meta {
+  display: block;
+  overflow: hidden;
+  color: var(--light-gray-color, #6c757d);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dv-header-search__state {
+  padding: 9px 10px;
+  color: var(--light-gray-color, #6c757d);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+body.dark-only .dv-header-search__dropdown {
+  border-color: #2b3554;
+  background-color: #1d2947;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+body.dark-only .dv-header-search__item {
+  color: #dbe3ff;
+}
+
+body.dark-only .dv-header-search__item:hover,
+body.dark-only .dv-header-search__item.is-active {
+  background-color: #29345d;
+  color: #ffffff;
+}
+
+.dv-buscar-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--light-border);
+}
+
+.dv-buscar-form .dv-buscar-search {
+  flex: 1 1 260px;
+  max-width: 480px;
+}
+
+.dv-buscar-table {
+  min-width: 960px;
+  margin-bottom: 0;
+}
+
+.dv-buscar-table thead th {
+  border-bottom: 1px solid var(--light-border);
+  color: var(--light-gray-color, #6c757d);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dv-buscar-table td {
+  vertical-align: middle;
+  font-size: 13px;
+}
+
+.dv-buscar-estado {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+body.dark-only .dv-buscar-estado {
+  background-color: #29345d;
+  color: #dbe3ff;
+}
+
+.dv-buscar-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--light-border);
+}
+
+/* ==========================================================================
+   Usuarios
+   ========================================================================== */
+
+.dv-usuarios-gestion-table {
+  min-width: 1180px;
+  margin-bottom: 0;
+}
+
+@media (min-width: 1200px) {
+  /* Igual que /servicios: la tabla tiene scroll propio y el thead queda fijo. */
+  .dv-usuarios-gestion-table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .dv-usuarios-gestion-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--white, #ffffff);
+    background-clip: padding-box;
+    border-bottom: 1px solid var(--light-border);
+    box-shadow: none;
+  }
+
+  body.dark-only .dv-usuarios-gestion-table thead th {
+    background-color: #1f253f;
+    border-bottom-color: var(--light-border);
+  }
+}
+
+.dv-usuarios-gestion-table thead th {
+  border-bottom: 1px solid var(--light-border);
+  color: var(--light-gray-color, #6c757d);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dv-usuarios-gestion-table td {
+  vertical-align: middle;
+}
+
+.dv-usuario-nombre {
+  overflow-wrap: anywhere;
+}
+
+.dv-usuario-activo {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.dv-usuario-activo--on {
+  color: #1a9c5b;
+  animation: dv-usuario-activo-blink 1.4s ease-in-out infinite;
+}
+
+.dv-usuario-activo--off {
+  color: #d64545;
+  animation: dv-usuario-activo-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes dv-usuario-activo-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-usuario-activo--on,
+  .dv-usuario-activo--off {
+    animation: none;
+  }
+}
+
+.dv-usuarios-resumen-campo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(1.5em + 0.75rem + 2px);
+  height: auto;
+  padding: 6px 10px;
+}
+
+.dv-usuarios-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--dv-primary-light);
+  color: var(--dv-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+body.dark-only .dv-usuarios-chip {
+  background-color: #29345d;
+  color: #dbe3ff;
+}
+
+.dv-usuarios-emails-lista {
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--light-border);
+  border-radius: 8px;
+}
+
+.dv-usuarios-emails-lista li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--light-border);
+  font-size: 13px;
+}
+
+.dv-usuarios-emails-lista li:last-child {
+  border-bottom: 0;
+}
+
+body.dark-only .dv-usuarios-emails-lista,
+body.dark-only .dv-usuarios-emails-lista li {
+  border-color: #2b3554;
+}
+
+.dv-usuarios-remotos-wrapper {
+  max-height: 55vh;
+  overflow: auto;
+  border: 1px solid var(--light-border);
+  border-radius: 8px;
+}
+
+body.dark-only .dv-usuarios-remotos-wrapper {
+  border-color: #2b3554;
+}
+
+.dv-empleados-lista {
+  min-height: 200px;
+  max-height: 320px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--light-border);
+  border-radius: 8px;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.dv-empleados-lista.is-dragover {
+  border-color: var(--dv-primary);
+  background-color: var(--dv-primary-light);
+}
+
+.dv-empleados-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: grab;
+}
+
+.dv-empleados-item:hover {
+  background-color: var(--dv-primary-light);
+}
+
+.dv-empleados-item__info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.dv-empleados-vacio {
+  padding: 10px 8px;
+  color: var(--light-gray-color, #6c757d);
+  font-size: 12px;
+  text-align: center;
+}
+
+body.dark-only .dv-empleados-lista {
+  border-color: #2b3554;
+}
+
+body.dark-only .dv-empleados-lista.is-dragover,
+body.dark-only .dv-empleados-item:hover {
+  background-color: #29345d;
 }

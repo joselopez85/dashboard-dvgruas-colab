@@ -49,7 +49,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="cardRoot" class="col-12">
+  <div ref="cardRoot" class="col-12 col-md-8">
     <div class="card performance-card">
       <div class="card-header card-no-border pb-0">
         <div class="header-top">

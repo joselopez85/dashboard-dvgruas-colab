@@ -18,6 +18,7 @@ import {
   nombreUsuario,
   ocultaColumnaTarifa,
   reglasVistaTarifa,
+  servicioFacturado,
   truncarTexto,
 } from "@/config/servicios";
 
@@ -32,17 +33,18 @@ const props = defineProps({
   etiquetas: { type: Object, required: true },
   puedeEditar: { type: Boolean, default: false },
   puedeDuplicar: { type: Boolean, default: false },
+  puedeDuplicarPlus: { type: Boolean, default: false },
   puedeRecuperar: { type: Boolean, default: false },
   requiereValidacionImporte: { type: Boolean, default: false },
   destacados: { type: Array, default: () => [] },
   tarifasUsuarios: { type: Object, default: () => ({}) },
-  stickyTop: { type: Number, default: 0 },
 });
 
 const emit = defineEmits([
   "update:seleccion",
   "update:pagina",
   "update:limite",
+  "paginacion-click",
   "editar",
   "duplicar",
   "recuperar",
@@ -51,6 +53,7 @@ const emit = defineEmits([
 
 // Si un archivo configurado falta o falla, se usa el círculo de iniciales.
 const iconosClienteFallidos = ref(new Set());
+const tablaScroll = ref(null);
 const { user } = useAuth();
 
 function iconoClienteFila(fila) {
@@ -256,6 +259,10 @@ function estadoPermiteRecuperar(fila) {
 }
 
 function irAPagina(numero) {
+  emit("paginacion-click");
+
+  if (tablaScroll.value) tablaScroll.value.scrollTop = 0;
+
   if (numero < 1 || numero > paginas.value || numero === props.pagina) return;
   emit("update:pagina", numero);
 }
@@ -294,6 +301,7 @@ function claseBadgeEstado(fila) {
 /** Texto del badge de estado. */
 function textoBadgeEstado(fila) {
   if (importeValidado(fila)) return "Validado";
+  if (servicioFacturado(fila) && fila?.en_factura === true) return "Pagado";
 
   return etiqueta(
     props.etiquetas.estados,
@@ -340,10 +348,7 @@ function importeColumna(fila) {
 </script>
 
 <template>
-  <div
-    class="dv-servicios-table-wrapper"
-    :style="{ '--dv-sticky-top': `${props.stickyTop}px` }"
-  >
+  <div class="dv-servicios-table-wrapper">
     <div
       v-if="loading"
       class="dv-servicios-loading"
@@ -354,7 +359,7 @@ function importeColumna(fila) {
       <span class="visually-hidden">Cargando servicios</span>
     </div>
 
-    <div class="table-responsive theme-scrollbar">
+    <div ref="tablaScroll" class="table-responsive theme-scrollbar">
       <table class="table table-hover align-middle dv-servicios-table">
         <thead>
           <tr>
@@ -592,7 +597,7 @@ function importeColumna(fila) {
               </button>
 
               <button
-                v-if="puedeDuplicar && !esServicioPlus(fila)"
+                v-if="esServicioPlus(fila) ? puedeDuplicarPlus : puedeDuplicar"
                 class="btn btn-sm btn-outline-primary me-2"
                 type="button"
                 title="Duplicar servicio"

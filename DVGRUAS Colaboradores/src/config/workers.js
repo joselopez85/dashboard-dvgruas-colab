@@ -158,3 +158,79 @@ export function buildWorkerSteps(worker, extra = {}) {
     payload: { tipo: paso.job, ...extra },
   }));
 }
+
+/** Tipos de job disponibles para el filtro del historial. */
+export const JOB_TIPOS = [
+  { value: "extractor:all", label: "Extractor (todas las plataformas)" },
+  { value: "extractor:invesfleet", label: "Extractor Invesfleet" },
+  { value: "extractor:efi", label: "Extractor EFIWEB" },
+  { value: "extractor:racc-flota", label: "Extractor RACC-FLOTA" },
+  { value: "extractor:race-ias", label: "Extractor RACE IAS" },
+  { value: "extractor:race-ias25", label: "Extractor RACE IAS 25" },
+  { value: "resolver-tipo-vhc", label: "Resolver: tipo de vehículo" },
+  {
+    value: "resolver-puntos-recorrido",
+    label: "Resolver: puntos de recorrido",
+  },
+  { value: "calculadora", label: "Calculadora" },
+  { value: "tarificador", label: "Tarificador" },
+  { value: "scheduler:once", label: "Scheduler (--once)" },
+  { value: "scheduler:dry-run", label: "Scheduler (--dry-run)" },
+];
+
+/** Estados de ejecución de los jobs. */
+export const JOB_ESTADOS = [
+  { value: "pendiente", label: "Pendiente" },
+  { value: "ejecutando", label: "En ejecución" },
+  { value: "completado", label: "Completado" },
+  { value: "error", label: "Error" },
+  { value: "cancelado", label: "Cancelado" },
+  { value: "conflicto", label: "Conflicto" },
+];
+
+/** `true` si el job está pendiente o en ejecución. */
+export function esJobActivo(estado) {
+  return ["pendiente", "ejecutando"].includes(
+    String(estado ?? "").trim().toLowerCase(),
+  );
+}
+
+/** Clase CSS del badge de estado de un job. */
+export function claseEstadoJob(estado) {
+  const valor = String(estado ?? "").trim().toLowerCase();
+  const mapa = {
+    pendiente: "dv-status--warning",
+    ejecutando: "dv-status--info",
+    completado: "dv-status--success",
+    error: "dv-status--danger",
+    cancelado: "dv-status--warning",
+    conflicto: "dv-status--warning",
+  };
+
+  return mapa[valor] ?? "dv-status--muted";
+}
+
+/** Etiqueta legible de un estado de job. */
+export function etiquetaEstadoJob(estado) {
+  const valor = String(estado ?? "").trim().toLowerCase();
+  return (
+    JOB_ESTADOS.find((item) => item.value === valor)?.label ||
+    String(estado ?? "─")
+  );
+}
+
+/** Fecha/hora de un job en `dd-mm-yyyy HH:mm:ss` o `─` si no existe. */
+export function formatearFechaHoraJob(valor) {
+  const texto = String(valor ?? "").trim();
+
+  if (!texto) return "─";
+
+  const coincidencia = texto.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/,
+  );
+
+  if (!coincidencia) return texto;
+
+  const [, anio, mes, dia, hh = "00", mm = "00", ss = "00"] = coincidencia;
+  return `${dia}-${mes}-${anio} ${hh}:${mm}:${ss}`;
+}

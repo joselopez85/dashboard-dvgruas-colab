@@ -211,6 +211,7 @@ export function useDashboardServiciosKpi() {
     Array(diasIniciales).fill(0),
   );
   const distribucionTipos = ref([]);
+  const serviciosPorCliente = ref([]);
   const cargando = ref(false);
   const error = ref("");
   const cache = new Map();
@@ -315,6 +316,9 @@ export function useDashboardServiciosKpi() {
         : Array(diasGuardados).fill(0);
       distribucionTipos.value = Array.isArray(guardado.distribucionTipos)
         ? guardado.distribucionTipos
+        : [];
+      serviciosPorCliente.value = Array.isArray(guardado.serviciosPorCliente)
+        ? guardado.serviciosPorCliente
         : [];
       return guardado;
     }
@@ -421,6 +425,14 @@ export function useDashboardServiciosKpi() {
                 : "",
           },
         );
+        const serviciosPorClienteDatos = Array.isArray(resumen.serviciosPorCliente)
+          ? resumen.serviciosPorCliente
+              .map((fila) => ({
+                cliente: String(fila?.cliente ?? "").trim() || "Sin cliente",
+                cantidad: Number(fila?.cantidad) || 0,
+              }))
+              .filter((fila) => fila.cantidad > 0)
+          : [];
         const resultado = {
           kpi: datosKpi,
           importe: datosImporte,
@@ -436,6 +448,7 @@ export function useDashboardServiciosKpi() {
                 cantidad: Number(fila?.cantidad) || 0,
               }))
             : [],
+          serviciosPorCliente: serviciosPorClienteDatos,
         };
 
         cache.set(clave, resultado);
@@ -448,6 +461,7 @@ export function useDashboardServiciosKpi() {
         seriesDiariasImportes.value = importesDia;
         seriesDiariasImportesActividad.value = importesActividadDia;
         distribucionTipos.value = resultado.distribucionTipos;
+        serviciosPorCliente.value = serviciosPorClienteDatos;
         return resultado;
       }
 
@@ -669,6 +683,40 @@ export function useDashboardServiciosKpi() {
         },
       );
 
+      const campoFechaServiciosCliente =
+        panelConfig.value.servicios?.campoFechaKpi === "fecha_expediente"
+          ? "fecha_expediente"
+          : "fecha_finalizado";
+      const mapaServiciosPorCliente = new Map();
+
+      validas.forEach((fila) => {
+        if (
+          !esAdmin &&
+          String(fila?.usuario_id ?? "") !== String(user.value?.id ?? "")
+        ) {
+          return;
+        }
+
+        if (!diaDelPeriodo(fila?.[campoFechaServiciosCliente])) return;
+
+        const cliente = String(fila?.cliente ?? "").trim() || "Sin cliente";
+
+        mapaServiciosPorCliente.set(
+          cliente,
+          (mapaServiciosPorCliente.get(cliente) ?? 0) + 1,
+        );
+      });
+
+      const serviciosPorClienteFallback = [
+        ...mapaServiciosPorCliente.entries(),
+      ]
+        .map(([cliente, cantidad]) => ({ cliente, cantidad }))
+        .sort(
+          (a, b) =>
+            b.cantidad - a.cantidad ||
+            a.cliente.localeCompare(b.cliente, "es"),
+        );
+
       const resultado = {
         kpi: datosKpi,
         importe: datosImporte,
@@ -679,6 +727,7 @@ export function useDashboardServiciosKpi() {
         seriesDiariasImportes: importePorDia,
         seriesDiariasImportesActividad: importePorDiaActividad,
         distribucionTipos: distribucion,
+        serviciosPorCliente: serviciosPorClienteFallback,
       };
       cache.set(clave, resultado);
       kpi.value = datosKpi;
@@ -690,6 +739,7 @@ export function useDashboardServiciosKpi() {
       seriesDiariasImportes.value = importePorDia;
       seriesDiariasImportesActividad.value = importePorDiaActividad;
       distribucionTipos.value = distribucion;
+      serviciosPorCliente.value = serviciosPorClienteFallback;
       return resultado;
     } catch (err) {
       error.value =
@@ -705,6 +755,7 @@ export function useDashboardServiciosKpi() {
       seriesDiariasImportes.value = Array(diasError).fill(0);
       seriesDiariasImportesActividad.value = Array(diasError).fill(0);
       distribucionTipos.value = [];
+      serviciosPorCliente.value = [];
       return {
         kpi: kpi.value,
         importe: kpiImporte.value,
@@ -716,6 +767,7 @@ export function useDashboardServiciosKpi() {
         seriesDiariasImportesActividad:
           seriesDiariasImportesActividad.value,
         distribucionTipos: [],
+        serviciosPorCliente: [],
       };
     } finally {
       cargando.value = false;
@@ -738,6 +790,7 @@ export function useDashboardServiciosKpi() {
     seriesDiariasImportesActividad,
     distribucionTipos,
     distribucionGrafico,
+    serviciosPorCliente,
     cargando,
     error,
     cargar,

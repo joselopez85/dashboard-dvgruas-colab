@@ -1,9 +1,10 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import PageTitle from '@/components/ui/PageTitle.vue';
 import WorkerCard from '@/components/workers/WorkerCard.vue';
 import WorkerModal from '@/components/workers/WorkerModal.vue';
+import WorkerRegistrosModal from '@/components/workers/WorkerRegistrosModal.vue';
 import { WORKERS } from '@/config/workers';
 import { catalogosService } from '@/services/api';
 import { useAuth } from '@/stores/auth';
@@ -15,9 +16,13 @@ import {
 } from '@/stores/workers';
 
 const router = useRouter();
-const { hasMenuAccess } = useAuth();
+const { user, hasMenuAccess } = useAuth();
 
 const activeWorker = ref(null);
+const registrosAbierto = ref(false);
+const puedeEliminarRegistros = computed(
+  () => String(user.value?.role ?? '').toUpperCase() === 'ADMIN',
+);
 const clients = ref([]);
 const clientsLoading = ref(false);
 const clientsError = ref('');
@@ -73,6 +78,20 @@ onBeforeUnmount(() => {
     :breadcrumb="['Operativa', 'Workers']" />
 
   <div class="container-fluid">
+    <div class="dv-workers-toolbar mb-3">
+      <p class="mb-0 text-muted small">
+        Historial de ejecuciones guardadas en <code>dashboard_jobs</code>.
+      </p>
+      <button
+        class="btn btn-outline-primary"
+        type="button"
+        @click="registrosAbierto = true"
+      >
+        <i class="fa-solid fa-clock-rotate-left me-2" aria-hidden="true"></i>
+        Registros de jobs
+      </button>
+    </div>
+
     <div class="row g-4">
       <div v-for="worker in WORKERS" :key="worker.id" class="col-xl-4 col-md-6">
         <WorkerCard :worker="worker" :running="isWorkerRunning(worker.id)" @open="openWorker(worker)" />
@@ -91,4 +110,10 @@ onBeforeUnmount(() => {
 
   <WorkerModal v-if="activeWorker" :key="activeWorker.id" :worker="activeWorker" :clients="clients"
     :clients-loading="clientsLoading" :clients-error="clientsError" @close="closeModal" />
+
+  <WorkerRegistrosModal
+    v-if="registrosAbierto"
+    :puede-eliminar="puedeEliminarRegistros"
+    @close="registrosAbierto = false"
+  />
 </template>
