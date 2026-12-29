@@ -49,6 +49,7 @@ const emit = defineEmits([
   "duplicar",
   "recuperar",
   "detalle",
+  "valores-reales",
 ]);
 
 // Si un archivo configurado falta o falla, se usa el círculo de iniciales.
@@ -127,10 +128,44 @@ const totalColumnas = computed(
     (mostrarColumnaValorReal.value ? 1 : 0),
 );
 
-function valorRealFila(fila) {
+const valorRealFila = (fila) => {
   return (
     (Number(fila?.valor_real) || 0) + (Number(fila?.valor_kms) || 0)
   );
+};
+
+const reglasValoresRealesTabla = computed(
+  () => config.servicios?.importes?.btnCambiarValoresRealesEnTabla ?? {},
+);
+
+/** `true` si la fila puede abrir el modal de cambiar valores reales. */
+function puedeCambiarValoresRealesTabla(fila) {
+  if (!mostrarColumnaValorReal.value) return false;
+  if (props.permisos.crud !== true) return false;
+
+  const reglas = reglasValoresRealesTabla.value;
+
+  if (reglas.ocultarSiEsPlus !== false && esServicioPlus(fila)) return false;
+  if (
+    reglas.ocultarSiImporteValidado !== false &&
+    importeValidado(fila)
+  ) {
+    return false;
+  }
+
+  const normalizar = (valor) =>
+    String(valor ?? "")
+      .toUpperCase()
+      .trim();
+  const rol = normalizar(user.value?.role);
+  const roles = (reglas.soloVisibleParaRolesUsuarios ?? []).map(normalizar);
+
+  if (roles.length > 0 && !roles.includes(rol)) return false;
+
+  const estados = (reglas.soloVisibleEnEstadosServicio ?? []).map(normalizar);
+  const estado = normalizar(fila?.estado_servicio);
+
+  return estados.length === 0 || estados.includes(estado);
 }
 
 const estadoRegreso = computed(
@@ -522,7 +557,21 @@ function importeColumna(fila) {
               v-if="mostrarColumnaValorReal"
               class="text-end dv-columna-valor-real"
             >
-              {{ esServicioPlus(fila) ? "─" : formatoImporte(valorRealFila(fila)) }}
+              <div class="d-inline-flex align-items-center justify-content-end gap-1">
+                <span>{{
+                  esServicioPlus(fila) ? "─" : formatoImporte(valorRealFila(fila))
+                }}</span>
+                <button
+                  v-if="puedeCambiarValoresRealesTabla(fila)"
+                  class="btn btn-sm btn-link p-0 dv-btn-valores-reales"
+                  type="button"
+                  title="Cambiar valores reales"
+                  aria-label="Cambiar valores reales"
+                  @click.stop="emit('valores-reales', fila)"
+                >
+                  <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                </button>
+              </div>
             </td>
 
             <td v-if="mostrarColumnaValorFijo" class="text-end">

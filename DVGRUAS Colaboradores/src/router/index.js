@@ -19,6 +19,7 @@ import ServiciosView from '@/views/ServiciosView.vue';
 import UsuariosView from '@/views/UsuariosView.vue';
 import WorkersView from '@/views/WorkersView.vue';
 import SchedulerView from '@/views/SchedulerView.vue';
+import NotificacionesView from '@/views/NotificacionesView.vue';
 import NotFoundView from '@/views/NotFoundView.vue';
 
 const router = createRouter({
@@ -117,6 +118,15 @@ const router = createRouter({
           meta: {
             title: 'Panel',
             description: 'Resumen de servicios y actividad del colaborador.',
+          },
+        },
+        {
+          path: 'notificaciones',
+          name: 'notifications',
+          component: NotificacionesView,
+          meta: {
+            title: 'Notificaciones',
+            description: 'Avisos e información del sistema.',
           },
         },
         {

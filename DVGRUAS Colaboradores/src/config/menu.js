@@ -25,6 +25,11 @@ export const sidebarMenu = [
         icon: 'Home-dashboard',
         exact: true,
       },
+      {
+        label: 'Notificaciones',
+        to: '/notificaciones',
+        icon: 'notification',
+      },
     ],
   },
   {

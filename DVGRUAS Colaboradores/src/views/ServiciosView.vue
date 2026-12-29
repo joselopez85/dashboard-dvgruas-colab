@@ -15,6 +15,7 @@ import ServicioDetalleModal from '@/components/servicios/ServicioDetalleModal.vu
 import ServicioFormModal from '@/components/servicios/ServicioFormModal.vue';
 import ServicioPlusModal from '@/components/servicios/ServicioPlusModal.vue';
 import ServicioUsuarioModal from '@/components/servicios/ServicioUsuarioModal.vue';
+import ServicioValoresRealesTablaModal from '@/components/servicios/ServicioValoresRealesTablaModal.vue';
 import ServiciosAceptacionResultadoModal from '@/components/servicios/ServiciosAceptacionResultadoModal.vue';
 import ServiciosExportModal from '@/components/servicios/ServiciosExportModal.vue';
 import ServiciosFacturarModal from '@/components/servicios/ServiciosFacturarModal.vue';
@@ -41,6 +42,7 @@ import {
   esCopiaCoordinador,
   esServicioPlus,
   filtrosAParametros,
+  formatoImporte,
   hayFiltros,
   importeValidado,
   mapaColoresEstados,
@@ -258,6 +260,20 @@ const facturacionSolicitud = reactive({
 // Aceptación forzada de servicios seleccionados (reglas de aceptar-mes).
 const aceptacionResultado = ref(null);
 const aceptacionResultadoAbierto = ref(false);
+
+const valoresRealesTablaAbierto = ref(false);
+const servicioValoresRealesTabla = ref(null);
+const guardandoValoresRealesTabla = ref(false);
+const reglasValoresRealesTabla = computed(
+  () => config.servicios?.importes?.btnCambiarValoresRealesEnTabla ?? {},
+);
+const estadoDestinoValoresRealesTabla = computed(() => {
+  const estado = String(
+    reglasValoresRealesTabla.value.estadoActualizar ?? "CALCU",
+  ).trim();
+
+  return estado || "CALCU";
+});
 
 // Validación de importes de servicios seleccionados (reglas del detalle).
 const validacionResultado = ref(null);
@@ -1977,6 +1993,118 @@ function abrirDetalle(fila) {
   detalleAbierto.value = true;
 }
 
+function abrirValoresRealesTabla(fila) {
+  if (!fila) return;
+  servicioValoresRealesTabla.value = fila;
+  valoresRealesTablaAbierto.value = true;
+}
+
+function cerrarValoresRealesTabla() {
+  if (guardandoValoresRealesTabla.value) return;
+  valoresRealesTablaAbierto.value = false;
+  servicioValoresRealesTabla.value = null;
+}
+
+async function guardarValoresRealesTabla(valores) {
+  if (guardandoValoresRealesTabla.value || !servicioValoresRealesTabla.value) {
+    return;
+  }
+
+  const fila = servicioValoresRealesTabla.value;
+  const id = fila.id_servicio ?? fila.id;
+  const reglas = reglasValoresRealesTabla.value;
+  const estadoDestino = estadoDestinoValoresRealesTabla.value;
+  const estadosCambiar = (
+    reglas.soloCambiarEstadoEnEstadosServicios ?? []
+  ).map((estado) => String(estado ?? "").toUpperCase().trim());
+  const estadoActual = String(fila?.estado_servicio ?? "")
+    .toUpperCase()
+    .trim();
+  const cambiaEstado = estadosCambiar.includes(estadoActual);
+  const etiquetaEstado =
+    etiquetas.value?.estados?.[estadoDestino] ?? estadoDestino;
+  const partesHtml = [
+    `Se guardarán <strong>valor real: ${formatoImporte(valores.valor_real)}</strong> y <strong>valor kms: ${formatoImporte(valores.valor_kms)}</strong>.`,
+  ];
+
+  if (cambiaEstado) {
+    partesHtml.push(
+      `El servicio pasará al estado <strong>${etiquetaEstado}</strong>.`,
+    );
+  }
+
+  if (valores.ejecutar_tarificador) {
+    partesHtml.push(
+      "Después se ejecutará el <strong>tarificador forzado</strong> en este servicio.",
+    );
+  }
+
+  const confirmado = await confirm({
+    icon: "warning",
+    title: "¿Cambiar valores reales?",
+    html: partesHtml.join(" "),
+    confirmText: "Sí, cambiar",
+    cancelText: "Cancelar",
+    danger: valores.ejecutar_tarificador === true,
+  });
+
+  if (!confirmado) return;
+
+  guardandoValoresRealesTabla.value = true;
+  const cambios = {
+    valor_real: valores.valor_real,
+    valor_kms: valores.valor_kms,
+  };
+
+  if (cambiaEstado) cambios.estado_servicio = estadoDestino;
+
+  try {
+    await serviciosService.actualizar(id, cambios);
+    let errorTarificador = "";
+
+    if (valores.ejecutar_tarificador) {
+      try {
+        await serviciosService.tarificar(id, { forzar: true });
+      } catch (error) {
+        errorTarificador =
+          error?.body?.message ||
+          error?.message ||
+          "No se pudo ejecutar el tarificador.";
+      }
+    }
+
+    valoresRealesTablaAbierto.value = false;
+    servicioValoresRealesTabla.value = null;
+    await cargar({ conservarSeleccion: true });
+    darGuiño(id);
+
+    if (errorTarificador) {
+      await swalAlert(
+        "warning",
+        "Valores reales guardados",
+        `Los valores se guardaron, pero el tarificador falló: ${errorTarificador}`,
+      );
+    } else {
+      toastSuccess(
+        "Valores reales actualizados",
+        valores.ejecutar_tarificador
+          ? "Se guardaron los valores y se ejecutó el tarificador."
+          : "Los valores reales se han actualizado.",
+      );
+    }
+  } catch (error) {
+    await swalAlert(
+      "error",
+      "No se pudieron cambiar los valores reales",
+      error?.body?.message ||
+        error?.message ||
+        "Inténtalo de nuevo.",
+    );
+  } finally {
+    guardandoValoresRealesTabla.value = false;
+  }
+}
+
 watch(
   () => route.query.q,
   (valor) => {
@@ -2154,6 +2282,7 @@ onBeforeUnmount(() => {
           @duplicar="abrirDuplicar"
           @recuperar="recuperarServicio"
           @detalle="abrirDetalle"
+          @valores-reales="abrirValoresRealesTabla"
         />
       </div>
     </div>
@@ -2313,6 +2442,16 @@ onBeforeUnmount(() => {
     :permisos="permisos"
     @close="cerrarAcciones"
     @done="accionesTerminadas"
+  />
+
+  <ServicioValoresRealesTablaModal
+    v-if="valoresRealesTablaAbierto && servicioValoresRealesTabla"
+    :expediente="servicioValoresRealesTabla.expediente ?? ''"
+    :valor-real="servicioValoresRealesTabla.valor_real ?? 0"
+    :valor-kms="servicioValoresRealesTabla.valor_kms ?? 0"
+    :guardando="guardandoValoresRealesTabla"
+    @close="cerrarValoresRealesTabla"
+    @guardar="guardarValoresRealesTabla"
   />
 
   <ServicioDetalleModal

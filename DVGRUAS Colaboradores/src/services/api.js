@@ -595,6 +595,36 @@ export const dashboardService = {
   },
 };
 
+export const notificacionesService = {
+  /**
+   * GET /notificaciones?estado=&tipo=&pagina=&limite=
+   * @param {{estado?: string, tipo?: string, pagina?: number, limite?: number}} filtros
+   */
+  listar(filtros = {}) {
+    const params = new URLSearchParams();
+    appendQuery(params, filtros);
+    const suffix = params.toString() ? `?${params}` : '';
+    return apiRequest(`/notificaciones${suffix}`);
+  },
+
+  /** GET /notificaciones/contador */
+  contador() {
+    return apiRequest('/notificaciones/contador');
+  },
+
+  /**
+   * PATCH /notificaciones/:id
+   * @param {number|string} id
+   * @param {{leida?: boolean, gestionada?: boolean}} cambios
+   */
+  actualizar(id, cambios = {}) {
+    return apiRequest(`/notificaciones/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: cambios,
+    });
+  },
+};
+
 export const schedulerService = {
   /** GET /scheduler */
   obtener() {

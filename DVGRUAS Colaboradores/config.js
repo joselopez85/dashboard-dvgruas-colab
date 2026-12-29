@@ -171,10 +171,7 @@ export const config = {
         "OTR",
         "PEJ",
         "SAD",
-        "TE30",
         "TEST",
-        "TR30",
-        "TTRT",
         "UND",
         "ANU",
       ],
@@ -298,6 +295,22 @@ export const config = {
         soloVisibleEnEstadosServicio: ["SINCA"],
         // Al cambiar el valor el estado sel servicio se cambiará al siguiente estado establecido.
         estadoActualizar: "CALCU",
+      },
+      // Configuración del botón 'Cambiar valores reales' en la vista ServiciosTable.vue.
+      // Esta opción permite cambiar 'valor_real' y 'valor_kms' de la tb:servicios.
+      btnCambiarValoresRealesEnTabla: {
+        // Sólo visible en los usuarios autenticados cuyo rol encaje en esta lista.
+        soloVisibleParaRolesUsuarios: ["ADMIN"],
+        // Sólo visible cuando el estado del servicio seleccionado encaje en esta lista.
+        soloVisibleEnEstadosServicio: ["SINCA", "CALCU", "CONFR"],
+        // Al cambiar el valor el estado sel servicio se cambiará al siguiente estado establecido.
+        estadoActualizar: "CALCU",
+        // Sólo cambiará el estado del servicio a 'estadoActualizar' cuando el estado actual del servicio encaje con los de la lista.
+        soloCambiarEstadoEnEstadosServicios: ["SINCA"],
+        // Oculta el botón en servicios PLUS.
+        ocultarSiEsPlus: true,
+        // Oculta el botón en servicios con importe validado.
+        ocultarSiImporteValidado: true,
       },
     },
 

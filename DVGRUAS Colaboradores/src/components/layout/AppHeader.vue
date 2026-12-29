@@ -1,9 +1,15 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import HeaderUserMenu from "./HeaderUserMenu.vue";
+import { formatearFechaHoraUsuario } from "@/config/usuarios";
 import { serviciosService } from "@/services/api";
 import { useAuth } from "@/stores/auth";
+import {
+  cargarNotificaciones,
+  refrescarNotificaciones,
+  useNotificacionesState,
+} from "@/stores/notificaciones";
 
 const emit = defineEmits(["toggle-sidebar"]);
 const router = useRouter();
@@ -11,7 +17,13 @@ const { user, logout } = useAuth();
 
 const userMenuOpen = ref(false);
 const userMenuRef = ref(null);
+const notifMenuOpen = ref(false);
+const notifMenuRef = ref(null);
 const isDark = ref(false);
+const notificacionesState = useNotificacionesState();
+let notificacionesTimer = null;
+const noLeidas = computed(() => notificacionesState.contador.no_leidas);
+const recientes = computed(() => notificacionesState.recientes);
 
 const searchRef = ref(null);
 const searchQuery = ref("");
@@ -24,11 +36,39 @@ let suggestionsRequest = 0;
 
 function toggleUserMenu() {
   userMenuOpen.value = !userMenuOpen.value;
+  if (userMenuOpen.value) notifMenuOpen.value = false;
+}
+
+function toggleNotifMenu() {
+  notifMenuOpen.value = !notifMenuOpen.value;
+  if (notifMenuOpen.value) {
+    userMenuOpen.value = false;
+    refrescarNotificaciones();
+  }
+}
+
+function irANotificaciones() {
+  notifMenuOpen.value = false;
+  router.push({ name: 'notifications' });
+}
+
+function resumenMensaje(mensaje) {
+  const texto = String(mensaje ?? '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return texto.length > 110 ? `${texto.slice(0, 110)}…` : texto;
 }
 
 function onDocumentClick(event) {
   if (userMenuRef.value && !userMenuRef.value.contains(event.target)) {
     userMenuOpen.value = false;
+  }
+
+  if (notifMenuRef.value && !notifMenuRef.value.contains(event.target)) {
+    notifMenuOpen.value = false;
   }
 
   if (searchRef.value && !searchRef.value.contains(event.target)) {
@@ -191,12 +231,22 @@ onMounted(() => {
   document.body.classList.toggle("dark-only", isDark.value);
   document.body.classList.toggle("light", !isDark.value);
   document.addEventListener("click", onDocumentClick);
+
+  cargarNotificaciones({ silencioso: true });
+  notificacionesTimer = setInterval(() => {
+    refrescarNotificaciones();
+  }, 30000);
 });
 
 onBeforeUnmount(() => {
   clearSuggestionsTimer();
   suggestionsRequest += 1;
   document.removeEventListener("click", onDocumentClick);
+
+  if (notificacionesTimer) {
+    clearInterval(notificacionesTimer);
+    notificacionesTimer = null;
+  }
 });
 </script>
 
@@ -324,6 +374,81 @@ onBeforeUnmount(() => {
                 <use href="/assets/svg/iconly-sprite.svg#moondark"></use>
               </svg>
             </a>
+          </li>
+
+          <li ref="notifMenuRef" class="custom-dropdown dv-notificaciones-header">
+            <a
+              href="javascript:void(0)"
+              class="dv-notificaciones-btn"
+              :class="{ active: notifMenuOpen }"
+              role="button"
+              :aria-label="`Notificaciones${noLeidas > 0 ? `: ${noLeidas} sin leer` : ''}`"
+              :aria-expanded="notifMenuOpen"
+              @click.prevent.stop="toggleNotifMenu"
+            >
+              <svg>
+                <use href="/assets/svg/iconly-sprite.svg#notification"></use>
+              </svg>
+            </a>
+            <span
+              v-if="noLeidas > 0"
+              class="badge rounded-pill badge-primary dv-notificaciones-badge"
+            >
+              {{ noLeidas > 99 ? "99+" : noLeidas }}
+            </span>
+
+            <div
+              v-if="notifMenuOpen"
+              class="custom-menu notification-dropdown show py-0 overflow-hidden dv-notificaciones-dropdown"
+            >
+              <h3 class="title bg-primary-light dropdown-title">
+                Notificaciones
+                <RouterLink
+                  to="/notificaciones"
+                  class="font-primary"
+                  @click="notifMenuOpen = false"
+                >
+                  Ver todas
+                </RouterLink>
+              </h3>
+
+              <ul class="activity-timeline">
+                <li
+                  v-if="notificacionesState.cargando && recientes.length === 0"
+                  class="dv-notificaciones-vacio"
+                >
+                  Cargando notificaciones...
+                </li>
+                <li
+                  v-else-if="recientes.length === 0"
+                  class="dv-notificaciones-vacio"
+                >
+                  No hay notificaciones sin leer.
+                </li>
+                <li v-for="item in recientes" :key="item.id">
+                  <button
+                    class="dv-notificacion-item"
+                    type="button"
+                    @click="irANotificaciones"
+                  >
+                    <span
+                      class="dv-notificacion-dot"
+                      :class="item.tipo === 'ALERT' ? 'is-alert' : 'is-info'"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="dv-notificacion-body">
+                      <span class="dv-notificacion-meta">
+                        {{ formatearFechaHoraUsuario(item.fecha_creacion) }}
+                      </span>
+                      <strong>{{ item.titulo }}</strong>
+                      <span class="dv-notificacion-texto">
+                        {{ resumenMensaje(item.mensaje) }}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              </ul>
+            </div>
           </li>
 
           <li ref="userMenuRef" class="profile-nav custom-dropdown">
