@@ -34,6 +34,12 @@ export const config = {
     // Tarifas admitidas para los empleados asignados a un coordinador (COOR).
     tarifasEmpleadoCoor: ["FIJO", "ACOR"],
   },
+  // Configuración de la vista Notificaciones (/notificaciones).
+  notificaciones: {
+    // Roles que pueden eliminar notificaciones (individual o en lote).
+    // El backend valida el mismo listado en config.js > notificaciones.
+    rolesPuedenEliminar: ["ADMIN"],
+  },
   // Iconos de la columna Cliente de la tabla de servicios.
   // La clave se compara sin distinguir mayúsculas, tildes ni espacios repetidos.
   // El valor es el archivo dentro de public/assets/images/clientes/.
@@ -49,6 +55,7 @@ export const config = {
     "LINEA DIRECTA ASISTENCIA": "LINEA_DIRECTA.webp",
     RACC: "RACC.webp",
     RACE: "RACE.webp",
+    RACE25: "RACE.webp",
     PLUS: "PLUS.webp",
   },
 

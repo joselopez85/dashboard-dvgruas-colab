@@ -140,7 +140,7 @@ Endpoints usados:
 | Servicios | `GET /servicios`, `GET /servicios/resumen`, `POST /servicios`, `POST /servicios/plus`, `PATCH /servicios/:id`, `PATCH /servicios/:id/valor-servicio`, `GET /servicios/origen`, `POST /servicios/:id/aceptar`, `POST /servicios/:id/comentarios`, `POST /servicios/:id/validar-importes`, `POST /servicios/validar-importes`, `POST /servicios/aceptar-mes`, `POST /servicios/aceptar-servicios`, `POST /servicios/calcular-servicio`, `POST /servicios/resolver-servicio`, `POST /servicios/facturar`, `POST /servicios/tarificar-servicio`, `POST /servicios/tarificar-kms` |
 | Usuarios | `GET /usuarios`, `GET /usuarios/remotos/:plataforma`, `GET /usuarios/:id`, `POST /usuarios`, `PATCH /usuarios/:id`, `POST /usuarios/:id/reset-password`, `DELETE /usuarios/:id`, `GET /catalogos/roles`, `GET /catalogos/tarifas-tipo` |
 | Scheduler | `GET /scheduler`, `GET /scheduler/estado`, `PUT /scheduler/config`, `POST /scheduler/iniciar`, `POST /scheduler/detener`, `POST /scheduler/reiniciar` |
-| Notificaciones | `GET /notificaciones`, `GET /notificaciones/contador`, `PATCH /notificaciones/:id` |
+| Notificaciones | `GET /notificaciones`, `GET /notificaciones/contador`, `PATCH /notificaciones/:id`, `PATCH /notificaciones/lote`, `POST /notificaciones/eliminar` |
 | Jobs | `POST /jobs`, `GET /jobs`, `GET /jobs/registros`, `GET /jobs/:id`, `GET /jobs/:id/stream`, `POST /jobs/:id/cancelar`, `DELETE /jobs/:id`, `POST /jobs/eliminar` |
 
 ## Autenticación
@@ -246,6 +246,13 @@ Login real contra la tabla `usuarios`:
 
 - Item **Notificaciones** en el menú (sección General), visible para todos los
   usuarios autenticados. Ruta `/notificaciones` (`NotificacionesView.vue`).
+- **Toolbar sticky** (`NotificacionesView.vue`): el bloque de filtros (Estado,
+  Tipo), contador de seleccionados y botones masivos usa el patrón
+  `dv-toolbar-sentinel` + `dv-servicios-toolbar-header` +
+  `dv-notificaciones-toolbar`: al hacer scroll queda flotante con botón
+  `dv-toolbar-ocultar` (chevron) y, oculta, aparece el botón fijo
+  `dv-toolbar-mostrar` para recuperarla. El título, contador global y botón
+  Recargar quedan en la cabecera normal de la card.
 - **Campana en cabecera** (`AppHeader.vue`): icono `notification` con badge de
   notificaciones **no leídas** (`/notificaciones/contador`), desplegable con
   las últimas 5 no leídas y enlace **Ver todas** a `/notificaciones`. Se
@@ -254,11 +261,26 @@ Login real contra la tabla `usuarios`:
   `cargarNotificaciones`, `refrescarNotificaciones`).
 - `NotificacionesView.vue`: tabla con filtros por estado (Todas, No leídas,
   Leídas, Gestionadas) y tipo (`INFO`/`ALERT`), paginación (25 por página) y
-  acciones **Leer** y **Gestionar** (gestionar también marca leída). La API
-  filtra la visibilidad: `ALERT` solo ADMIN; `INFO` por `para`/`rol`
-  (ADMIN ve todas salvo `config.notificaciones.adminVeTodasInfo = false` en
-  backend).
-- `api.js` expone `notificacionesService` (`listar`, `contador`, `actualizar`).
+  acciones **Leer**/**Ver** (abren `NotificacionModal.vue`) y **Gestionar**
+  (gestionar también marca leída; hace guiño en la fila). La API filtra la
+  visibilidad: `ALERT` solo ADMIN; `INFO` por `para`/`rol` (ADMIN ve todas salvo
+  `config.notificaciones.adminVeTodasInfo = false` en backend).
+- `NotificacionModal.vue` (carpeta `components/notificaciones/`): muestra el
+  mensaje completo; el HTML se sanitiza con `sanitizarHtmlNotificacion`
+  (`config/notificaciones.js`) dejando solo etiquetas básicas y sin atributos
+  ni enlaces. Al abrirse marca la notificación como leída (`PATCH`); su botón
+  **Gestionar** la marca como gestionada, cierra el modal y lanza el guiño de la
+  fila. Mantiene la fecha, tipo, destino y estado en la cabecera.
+- Selección en lote: checkbox por fila y checkbox maestro de la página (usa
+  `dv-servicios-check` del template). La selección se limita a la página actual
+  y se limpia al paginar, filtrar, recargar o tras una acción masiva. Botones
+  **Marcar leídas**, **Marcar gestionadas** y **Eliminar** (este último visible
+  solo para los roles de `config.js > notificaciones.rolesPuedenEliminar`, hoy
+  `["ADMIN"]`; el backend valida el mismo listado). El borrado es físico, pide
+  confirmación SweetAlert y no hace guiño; las acciones de marcar refrescan
+  contador/listado, desmarcan y hacen guiño a las filas afectadas.
+- `api.js` expone `notificacionesService` (`listar`, `contador`, `actualizar`,
+  `actualizarLote`, `eliminar`).
 
 ## Buscar
 
@@ -706,7 +728,8 @@ Login real contra la tabla `usuarios`:
 - **Guiño estándar**: tras crear, editar o aceptar, la fila se pinta en pastel
   durante ~1,2 s (`is-flash`). Los cambios hechos dentro del detalle (cantidad,
   kms y validar importes) acumulan el guiño y se lanzan al cerrar el modal.
-  Reutilizarlo en futuros cambios de registros.
+  Cualquier guiño (`darGuiño`) desmarca todas las casillas de servicios
+  seleccionadas. Reutilizarlo en futuros cambios de registros.
 - Anular: baja lógica con `PATCH estado_servicio: 'ANUL'` y eliminación de
   `otros_parametros.aceptacion` y `otros_parametros.validacion`. Nunca se borra
   una fila de `servicios`. La selección se hace con el checkbox o con un clic en la

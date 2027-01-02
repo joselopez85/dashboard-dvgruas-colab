@@ -1,15 +1,23 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import PageTitle from '@/components/ui/PageTitle.vue';
-import { toastSuccess, toastError } from '@/composables/useSwal';
+import NotificacionModal from '@/components/notificaciones/NotificacionModal.vue';
+import {
+  confirm,
+  toastSuccess,
+  toastError,
+} from '@/composables/useSwal';
 import { formatearFechaHoraUsuario } from '@/config/usuarios';
 import { notificacionesService } from '@/services/api';
 import {
   refrescarNotificaciones,
   useNotificacionesState,
 } from '@/stores/notificaciones';
+import { useAuth } from '@/stores/auth';
+import { config } from '../../config';
 
 const notificacionesState = useNotificacionesState();
+const { user } = useAuth();
 
 const items = ref([]);
 const total = ref(0);
@@ -20,6 +28,16 @@ const tipo = ref('');
 const cargando = ref(false);
 const error = ref('');
 const procesandoId = ref(null);
+const procesandoLote = ref(false);
+const seleccion = ref([]);
+const notificacionAbierta = ref(null);
+const filasDestacadas = ref([]);
+const notificacionGestionadaId = ref(null);
+const toolbarSentinel = ref(null);
+const toolbarFlotante = ref(false);
+const toolbarOculta = ref(false);
+let temporizadorGuiño = null;
+let rafToolbar = null;
 let peticion = 0;
 
 const paginas = computed(() =>
@@ -31,6 +49,62 @@ const desde = computed(() =>
 const hasta = computed(() =>
   Math.min(pagina.value * limite.value, total.value),
 );
+
+const puedeEliminar = computed(() => {
+  const roles = Array.isArray(config.notificaciones?.rolesPuedenEliminar)
+    ? config.notificaciones.rolesPuedenEliminar
+    : [];
+  const rol = String(user.value?.role ?? '').toUpperCase();
+
+  return roles
+    .map((item) => String(item ?? '').toUpperCase())
+    .includes(rol);
+});
+
+const todosSeleccionados = computed(
+  () =>
+    items.value.length > 0 &&
+    items.value.every((item) => seleccion.value.includes(String(item.id))),
+);
+
+const seleccionParcial = computed(
+  () =>
+    !todosSeleccionados.value &&
+    items.value.some((item) => seleccion.value.includes(String(item.id))),
+);
+
+function idCheckbox(item, indice) {
+  const base = String(item?.id ?? indice + 1).replace(
+    /[^a-zA-Z0-9_-]/g,
+    '',
+  );
+
+  return `dv-check-notificacion-${base || indice + 1}`;
+}
+
+function toggleTodos(event) {
+  const idsPagina = items.value.map((item) => String(item.id));
+
+  if (event.target.checked) {
+    seleccion.value = [...new Set([...seleccion.value, ...idsPagina])];
+    return;
+  }
+
+  seleccion.value = seleccion.value.filter(
+    (id) => !idsPagina.includes(id),
+  );
+}
+
+function toggleFila(item) {
+  const id = String(item.id);
+
+  if (seleccion.value.includes(id)) {
+    seleccion.value = seleccion.value.filter((actual) => actual !== id);
+    return;
+  }
+
+  seleccion.value = [...seleccion.value, id];
+}
 
 function resumenMensaje(mensaje) {
   const texto = String(mensaje ?? '')
@@ -66,6 +140,7 @@ function estadoClase(item) {
 async function cargar({ silencioso = false } = {}) {
   const numero = ++peticion;
 
+  seleccion.value = [];
   if (!silencioso) cargando.value = true;
   error.value = '';
 
@@ -127,6 +202,61 @@ function irAPagina(valor) {
   cargar();
 }
 
+/** Guiño visual estándar tras modificar una o varias notificaciones (~1,2 s). */
+function darGuiño(ids) {
+  const claves = (Array.isArray(ids) ? ids : [ids])
+    .map((id) => String(id ?? ''))
+    .filter(Boolean);
+
+  if (claves.length === 0) return;
+
+  if (temporizadorGuiño) clearTimeout(temporizadorGuiño);
+  filasDestacadas.value = [...new Set(claves)];
+  temporizadorGuiño = setTimeout(() => {
+    filasDestacadas.value = [];
+    temporizadorGuiño = null;
+  }, 1200);
+}
+
+function abrirNotificacion(item) {
+  if (!item) return;
+  notificacionGestionadaId.value = null;
+  notificacionAbierta.value = { ...item };
+}
+
+function alActualizarModal(actualizada) {
+  if (!actualizada?.id) return;
+
+  if (String(notificacionAbierta.value?.id) === String(actualizada.id)) {
+    notificacionAbierta.value = { ...actualizada };
+  }
+
+  items.value = items.value.map((item) =>
+    String(item.id) === String(actualizada.id)
+      ? { ...item, ...actualizada }
+      : item,
+  );
+
+  refrescarNotificaciones();
+}
+
+function alGestionarModal(notificacion) {
+  if (notificacion?.id !== undefined && notificacion?.id !== null) {
+    notificacionGestionadaId.value = notificacion.id;
+  }
+}
+
+async function cerrarModal() {
+  const destinoGuiño = notificacionGestionadaId.value ?? null;
+
+  notificacionAbierta.value = null;
+  notificacionGestionadaId.value = null;
+
+  await cargar({ silencioso: true });
+
+  if (destinoGuiño !== null) darGuiño(destinoGuiño);
+}
+
 async function actualizarNotificacion(item, cambios, mensaje) {
   if (!item || procesandoId.value !== null) return;
 
@@ -137,6 +267,7 @@ async function actualizarNotificacion(item, cambios, mensaje) {
     toastSuccess('Notificación actualizada', mensaje);
     await refrescarNotificaciones();
     await cargar({ silencioso: true });
+    darGuiño(item.id);
   } catch (err) {
     toastError(
       'No se pudo actualizar la notificación',
@@ -149,14 +280,6 @@ async function actualizarNotificacion(item, cambios, mensaje) {
   }
 }
 
-function marcarLeida(item) {
-  return actualizarNotificacion(
-    item,
-    { leida: true },
-    'Se ha marcado como leída.',
-  );
-}
-
 function marcarGestionada(item) {
   return actualizarNotificacion(
     item,
@@ -165,9 +288,163 @@ function marcarGestionada(item) {
   );
 }
 
+async function aplicarAccionLote(cambios, titulo, mensaje) {
+  if (seleccion.value.length === 0 || procesandoLote.value) return;
+
+  const ids = seleccion.value.map((id) => Number(id));
+  procesandoLote.value = true;
+
+  try {
+    const resultado = await notificacionesService.actualizarLote(
+      ids,
+      cambios,
+    );
+    const afectadas = Array.isArray(resultado?.ids) ? resultado.ids : ids;
+
+    toastSuccess(titulo, mensaje(afectadas.length));
+    seleccion.value = [];
+    await refrescarNotificaciones();
+    await cargar({ silencioso: true });
+    if (afectadas.length > 0) darGuiño(afectadas);
+  } catch (err) {
+    toastError(
+      'No se pudieron actualizar las notificaciones',
+      err?.body?.message ||
+        err?.message ||
+        'Inténtalo de nuevo.',
+    );
+  } finally {
+    procesandoLote.value = false;
+  }
+}
+
+function textoNotificaciones(cantidad) {
+  return `${cantidad} ${
+    cantidad === 1 ? 'notificación' : 'notificaciones'
+  }`;
+}
+
+function marcarSeleccionLeidas() {
+  return aplicarAccionLote(
+    { leida: true },
+    'Notificaciones leídas',
+    (cantidad) =>
+      `${textoNotificaciones(cantidad)} ${
+        cantidad === 1 ? 'marcada como leída' : 'marcadas como leídas'
+      }.`,
+  );
+}
+
+function marcarSeleccionGestionadas() {
+  return aplicarAccionLote(
+    { gestionada: true },
+    'Notificaciones gestionadas',
+    (cantidad) =>
+      `${textoNotificaciones(cantidad)} ${
+        cantidad === 1
+          ? 'marcada como gestionada'
+          : 'marcadas como gestionadas'
+      }.`,
+  );
+}
+
+async function eliminarSeleccion() {
+  if (
+    seleccion.value.length === 0 ||
+    procesandoLote.value ||
+    !puedeEliminar.value
+  ) {
+    return;
+  }
+
+  const ids = seleccion.value.map((id) => Number(id));
+  const cantidad = ids.length;
+  const confirmado = await confirm({
+    icon: 'warning',
+    title: `¿Eliminar ${textoNotificaciones(cantidad)}?`,
+    text: 'Las notificaciones seleccionadas se eliminarán permanentemente.',
+    confirmText: 'Sí, eliminar',
+    cancelText: 'Cancelar',
+    danger: true,
+  });
+
+  if (!confirmado) return;
+
+  procesandoLote.value = true;
+
+  try {
+    const resultado = await notificacionesService.eliminar(ids);
+    const eliminadas = Number(resultado?.eliminadas) || 0;
+
+    toastSuccess(
+      'Notificaciones eliminadas',
+      `${textoNotificaciones(eliminadas)} ${
+        eliminadas === 1 ? 'eliminada' : 'eliminadas'
+      }.`,
+    );
+    seleccion.value = [];
+    await refrescarNotificaciones();
+    await cargar({ silencioso: true });
+  } catch (err) {
+    toastError(
+      'No se pudieron eliminar las notificaciones',
+      err?.body?.message ||
+        err?.message ||
+        'Inténtalo de nuevo.',
+    );
+  } finally {
+    procesandoLote.value = false;
+  }
+}
+
+function actualizarToolbarFlotante() {
+  const centinela = toolbarSentinel.value;
+
+  if (!centinela) return;
+
+  const flotante = centinela.getBoundingClientRect().top < 0;
+
+  toolbarFlotante.value = flotante;
+
+  if (!flotante) toolbarOculta.value = false;
+}
+
+function alHacerScrollToolbar() {
+  if (rafToolbar !== null) return;
+
+  rafToolbar = requestAnimationFrame(() => {
+    rafToolbar = null;
+    actualizarToolbarFlotante();
+  });
+}
+
+function mostrarToolbar() {
+  toolbarOculta.value = false;
+  actualizarToolbarFlotante();
+}
+
 onMounted(async () => {
+  window.addEventListener('scroll', alHacerScrollToolbar, { passive: true });
+  window.addEventListener('resize', alHacerScrollToolbar);
+  actualizarToolbarFlotante();
+
   await refrescarNotificaciones();
   await cargar();
+});
+
+onBeforeUnmount(() => {
+  if (temporizadorGuiño) {
+    clearTimeout(temporizadorGuiño);
+    temporizadorGuiño = null;
+  }
+
+  window.removeEventListener('scroll', alHacerScrollToolbar);
+  window.removeEventListener('resize', alHacerScrollToolbar);
+
+  if (rafToolbar !== null) {
+    cancelAnimationFrame(rafToolbar);
+    rafToolbar = null;
+  }
 });
 </script>
 
@@ -203,38 +480,103 @@ onMounted(async () => {
       </div>
 
       <div class="card-body pt-3">
-        <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
-          <div>
-            <label class="col-form-label" for="dv-notificaciones-estado">
-              Estado
-            </label>
-            <select
-              id="dv-notificaciones-estado"
-              class="form-select"
-              :value="estado"
-              @change="cambiarEstado"
-            >
-              <option value="todas">Todas</option>
-              <option value="no_leidas">No leídas</option>
-              <option value="leidas">Leídas</option>
-              <option value="gestionadas">Gestionadas</option>
-            </select>
+        <div
+          ref="toolbarSentinel"
+          class="dv-toolbar-sentinel"
+          aria-hidden="true"
+        ></div>
+        <div
+          class="dv-notificaciones-toolbar dv-servicios-toolbar-header"
+          :class="{
+            'is-floating': toolbarFlotante && !toolbarOculta,
+            'is-oculta': toolbarOculta,
+          }"
+        >
+          <button
+            v-if="toolbarFlotante && !toolbarOculta"
+            class="btn dv-toolbar-ocultar"
+            type="button"
+            title="Ocultar barra de herramientas"
+            aria-label="Ocultar barra de herramientas"
+            @click="toolbarOculta = true"
+          >
+            <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
+          </button>
+          <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
+            <div>
+              <label class="col-form-label" for="dv-notificaciones-estado">
+                Estado
+              </label>
+              <select
+                id="dv-notificaciones-estado"
+                class="form-select"
+                :value="estado"
+                @change="cambiarEstado"
+              >
+                <option value="todas">Todas</option>
+                <option value="no_leidas">No leídas</option>
+                <option value="leidas">Leídas</option>
+                <option value="gestionadas">Gestionadas</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="col-form-label" for="dv-notificaciones-tipo">
+                Tipo
+              </label>
+              <select
+                id="dv-notificaciones-tipo"
+                class="form-select"
+                :value="tipo"
+                @change="cambiarTipo"
+              >
+                <option value="">Todos</option>
+                <option value="INFO">Información</option>
+                <option value="ALERT">Alerta</option>
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label class="col-form-label" for="dv-notificaciones-tipo">
-              Tipo
-            </label>
-            <select
-              id="dv-notificaciones-tipo"
-              class="form-select"
-              :value="tipo"
-              @change="cambiarTipo"
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span class="text-muted small me-1">
+              {{ seleccion.length }} seleccionada{{
+                seleccion.length === 1 ? '' : 's'
+              }}
+            </span>
+            <button
+              class="btn btn-sm btn-outline-primary"
+              type="button"
+              :disabled="
+                seleccion.length === 0 || cargando || procesandoLote
+              "
+              @click="marcarSeleccionLeidas"
             >
-              <option value="">Todos</option>
-              <option value="INFO">Información</option>
-              <option value="ALERT">Alerta</option>
-            </select>
+              <i class="fa-solid fa-envelope-open me-1" aria-hidden="true"></i>
+              Marcar leídas
+            </button>
+            <button
+              class="btn btn-sm btn-outline-success"
+              type="button"
+              :disabled="
+                seleccion.length === 0 || cargando || procesandoLote
+              "
+              @click="marcarSeleccionGestionadas"
+            >
+              <i class="fa-solid fa-check me-1" aria-hidden="true"></i>
+              Marcar gestionadas
+            </button>
+            <button
+              v-if="puedeEliminar"
+              class="btn btn-sm btn-outline-danger"
+              type="button"
+              :disabled="
+                seleccion.length === 0 || cargando || procesandoLote
+              "
+              @click="eliminarSeleccion"
+            >
+              <i class="fa-solid fa-trash me-1" aria-hidden="true"></i>
+              Eliminar
+            </button>
           </div>
         </div>
 
@@ -268,6 +610,27 @@ onMounted(async () => {
           <table class="table table-hover align-middle mb-0 dv-notificaciones-table">
             <thead>
               <tr>
+                <th class="dv-servicios-check custom-checkbox">
+                  <div class="form-check checkbox checkbox-primary mb-0">
+                    <input
+                      id="dv-check-todas-notificaciones"
+                      class="form-check-input primary"
+                      type="checkbox"
+                      :checked="todosSeleccionados"
+                      :indeterminate="seleccionParcial"
+                      :disabled="items.length === 0 || cargando"
+                      @change="toggleTodos"
+                    />
+                    <label
+                      class="form-check-label"
+                      for="dv-check-todas-notificaciones"
+                    >
+                      <span class="visually-hidden">
+                        Seleccionar todas las notificaciones de la página
+                      </span>
+                    </label>
+                  </div>
+                </th>
                 <th>Tipo</th>
                 <th>Título</th>
                 <th>Mensaje</th>
@@ -278,7 +641,34 @@ onMounted(async () => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="item in items" :key="item.id">
+              <tr
+                v-for="(item, indice) in items"
+                :key="item.id"
+                :class="{
+                  'is-selected': seleccion.includes(String(item.id)),
+                  'is-flash': filasDestacadas.includes(String(item.id)),
+                }"
+              >
+                <td class="dv-servicios-check custom-checkbox">
+                  <div class="form-check checkbox checkbox-primary mb-0">
+                    <input
+                      :id="idCheckbox(item, indice)"
+                      class="form-check-input primary"
+                      type="checkbox"
+                      :checked="seleccion.includes(String(item.id))"
+                      @click.stop
+                      @change="toggleFila(item)"
+                    />
+                    <label
+                      class="form-check-label"
+                      :for="idCheckbox(item, indice)"
+                    >
+                      <span class="visually-hidden">
+                        Seleccionar {{ item.titulo }}
+                      </span>
+                    </label>
+                  </div>
+                </td>
                 <td>
                   <span
                     class="dv-status"
@@ -311,15 +701,22 @@ onMounted(async () => {
                 </td>
                 <td class="text-center text-nowrap">
                   <button
-                    v-if="!item.leida"
                     class="btn btn-sm btn-outline-primary me-2"
                     type="button"
-                    title="Marcar como leída"
+                    :title="
+                      item.leida ? 'Ver notificación' : 'Leer notificación'
+                    "
                     :disabled="procesandoId === item.id"
-                    @click="marcarLeida(item)"
+                    @click="abrirNotificacion(item)"
                   >
-                    <i class="fa-solid fa-envelope-open me-1" aria-hidden="true"></i>
-                    Leer
+                    <i
+                      class="fa-solid me-1"
+                      :class="
+                        item.leida ? 'fa-eye' : 'fa-envelope-open'
+                      "
+                      aria-hidden="true"
+                    ></i>
+                    {{ item.leida ? 'Ver' : 'Leer' }}
                   </button>
                   <button
                     v-if="!item.gestionada"
@@ -340,7 +737,7 @@ onMounted(async () => {
               </tr>
 
               <tr v-if="!cargando && !error && items.length === 0">
-                <td colspan="7" class="text-center py-5">
+                <td colspan="8" class="text-center py-5">
                   <p class="mb-1 f-w-600">No hay notificaciones que mostrar.</p>
                   <p class="mb-0 text-muted">
                     Prueba a cambiar los filtros o recargar el listado.
@@ -383,4 +780,23 @@ onMounted(async () => {
       </div>
     </div>
   </div>
+
+  <button
+    v-if="toolbarOculta"
+    class="btn dv-toolbar-mostrar"
+    type="button"
+    title="Mostrar barra de herramientas"
+    aria-label="Mostrar barra de herramientas"
+    @click="mostrarToolbar"
+  >
+    <i class="fa-solid fa-bars" aria-hidden="true"></i>
+  </button>
+
+  <NotificacionModal
+    v-if="notificacionAbierta"
+    :notificacion="notificacionAbierta"
+    @updated="alActualizarModal"
+    @gestionada="alGestionarModal"
+    @close="cerrarModal"
+  />
 </template>

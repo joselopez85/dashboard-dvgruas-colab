@@ -1075,6 +1075,9 @@ function darGuiño(ids) {
 
   if (claves.length === 0) return;
 
+  // Cualquier proceso que lance el guiño desmarca toda casilla seleccionada.
+  seleccion.value = [];
+
   if (temporizadorGuiño) clearTimeout(temporizadorGuiño);
   filasDestacadas.value = [...new Set(claves)];
   temporizadorGuiño = setTimeout(() => {
@@ -1961,8 +1964,8 @@ async function cerrarAcciones() {
   const ids = [...idsAccionesPendientes];
   idsAccionesPendientes = [];
 
-  // Refresca para ver los importes/estados que hayan cambiado y conserva la
-  // selección para poder repetir la acción sin volver a marcar las filas.
+  // Refresca para ver los importes/estados que hayan cambiado. Si hay guiño,
+  // darGuiño desmarca la selección.
   await cargar({ conservarSeleccion: true });
 
   if (ids.length > 0) darGuiño(ids);

@@ -1,6 +1,6 @@
 import { fileURLToPath, URL } from 'node:url'
 
-import { defineConfig } from 'vite'
+import { createLogger, defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 
@@ -10,8 +10,26 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 // buffering del SSE mientras se trabaja en local.
 const API_DEV_TARGET = process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:3012'
 
+// El SSE de /jobs/:id/stream termina con `res.end()`; si el cliente cierra a
+// la vez, el proxy registra ECONNRESET. Es esperado: el store tolera el corte
+// y sigue con polling. El resto de errores del proxy sí se loguea.
+const logger = createLogger()
+const customLogger = {
+  ...logger,
+  error(msg, options) {
+    if (
+      options?.error?.code === 'ECONNRESET' &&
+      /\/api\/jobs\/[^/]+\/stream/.test(String(msg))
+    ) {
+      return
+    }
+    logger.error(msg, options)
+  },
+}
+
 // https://vite.dev/config/
 export default defineConfig({
+  customLogger,
   plugins: [
     vue(),
     vueDevTools(),
@@ -26,15 +44,6 @@ export default defineConfig({
       '/api': {
         target: API_DEV_TARGET,
         changeOrigin: true,
-        // El SSE de /jobs/:id/stream termina con `res.end()`; si el cliente
-        // cierra a la vez, el proxy registra ECONNRESET. Es esperado: el store
-        // tolera el corte y sigue con polling. El resto de errores sí se loguea.
-        configure(proxy) {
-          proxy.on('error', (error) => {
-            if (error?.code === 'ECONNRESET') return
-            console.error('[vite] proxy error', error)
-          })
-        },
       },
     },
   },

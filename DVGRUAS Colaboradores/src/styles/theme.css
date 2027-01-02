@@ -645,6 +645,75 @@ body.dark-only .form-control.dv-valores-reales-total {
   line-height: 1.35;
 }
 
+.dv-notificaciones-toolbar {
+  position: relative;
+}
+
+.dv-notificaciones-toolbar.is-floating {
+  padding-top: 12px;
+  padding-bottom: 4px;
+  padding-left: 10px;
+}
+
+.dv-notificaciones-toolbar.is-oculta {
+  position: static;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.dv-notificaciones-table tbody tr.is-selected > td {
+  background-color: rgba(41, 61, 143, 0.08);
+}
+
+.dv-notificaciones-table tbody tr.is-flash > td {
+  animation: dv-row-flash 1.2s ease-out;
+}
+
+.dv-notificacion-modal-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 4px;
+}
+
+.dv-notificacion-mensaje-completo {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  font-size: 14px;
+}
+
+.dv-notificacion-mensaje-completo p {
+  margin-bottom: 0.75rem;
+}
+
+.dv-notificacion-mensaje-completo ul,
+.dv-notificacion-mensaje-completo ol {
+  margin: 0.5rem 0 0.75rem;
+  padding-left: 1.5rem;
+}
+
+.dv-notificacion-mensaje-completo pre,
+.dv-notificacion-mensaje-completo code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dv-notificacion-mensaje-completo table {
+  width: 100%;
+  margin: 0.75rem 0;
+  border-collapse: collapse;
+}
+
+.dv-notificacion-mensaje-completo th,
+.dv-notificacion-mensaje-completo td {
+  padding: 6px 8px;
+  border: 1px solid var(--light-border);
+  text-align: left;
+  vertical-align: top;
+}
+
 body.dark-only .dv-notificacion-texto,
 body.dark-only .dv-notificaciones-vacio {
   color: #c7cee3;

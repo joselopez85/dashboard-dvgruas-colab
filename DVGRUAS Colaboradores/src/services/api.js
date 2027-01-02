@@ -623,6 +623,29 @@ export const notificacionesService = {
       body: cambios,
     });
   },
+
+  /**
+   * PATCH /notificaciones/lote
+   * @param {Array<number|string>} ids
+   * @param {{leida?: boolean, gestionada?: boolean}} cambios
+   */
+  actualizarLote(ids = [], cambios = {}) {
+    return apiRequest('/notificaciones/lote', {
+      method: 'PATCH',
+      body: { ids, ...cambios },
+    });
+  },
+
+  /**
+   * POST /notificaciones/eliminar
+   * @param {Array<number|string>} ids
+   */
+  eliminar(ids = []) {
+    return apiRequest('/notificaciones/eliminar', {
+      method: 'POST',
+      body: { ids },
+    });
+  },
 };
 
 export const schedulerService = {
